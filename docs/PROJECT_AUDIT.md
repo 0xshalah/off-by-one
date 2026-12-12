@@ -206,6 +206,28 @@ Statuses in this document were checked against both the kit source and the scaff
 
 ---
 
+## 6.1 Post-wave 4 status (2026-12-12)
+
+Closed after the scaffold and the four build waves:
+
+- B3 contrast: 14 normal-text failures -> 0. Seven large-text advisories remain,
+  documented in `docs/TOKENS.md`.
+- B4 manifest: `start_url` and `scope` present, validated.
+- B5 fonts: nine local WOFF2 files and three OFL licenses; the build no longer
+  contacts Google Fonts.
+- B6 logo: `badge` and `card` variants shipped with SSR tests.
+- L8 tokens: 18 off-token values -> 0; every raw hex is a named token.
+- P1-3/P1-4/P1-5/P1-6/P1-7/P1-8: closed for the app surface.
+- Rate limits: persistent SQLite table and transaction-based reservation.
+- Transcript: full `text/plain` endpoint replaces the capped JSON export.
+- Deployment: Docker image built and run; Caddy proxies `/ws`; healthcheck
+  returns 200 with `db: ok`.
+- Tests: 128 passing across unit, prompt, route, relay, and maintenance suites.
+
+Still open: kit asset hygiene (L9-L11, H5-H6), sample telemetry decision (L12),
+live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN callback panel, global
+50 calls/day cap, Twilio webhook signature validation, and a measured p95.
+
 ## 7. Definition of done
 
 - [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/about`, `/call`, `/?judge=1`, and `/judge` (redirect).

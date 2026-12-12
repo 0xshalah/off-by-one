@@ -268,10 +268,11 @@ Everything else is parallelizable.
 | Wave | Workers | Scope | Status |
 | --- | --- | --- | --- |
 | Wave 1 | 6 | PRD/docs, frontend port, core DB/state, relay/Twilio, character prompts, app/UI | done |
-| Wave 1.5 | 1 | Verifier: runtime, API, relay, quality gates | running |
-| Wave 2 | 4 | Deployment/CI, Twilio/ops docs, prompt QA tests, accessibility/token audit | starting now |
-| Wave 3 | 4-6 | Real providers, persistent rate limits, transcript endpoint, integration/E2E, a11y fixes | after verifier report |
-| Wave 4 | 2-3 | Demo script, Devpost checklist, final README, video assets | after Jan 8 gate |
+| Wave 1.5 | 1 | Verifier: runtime, API, relay, quality gates | done, PASS |
+| Wave 2 | 4 | Deployment/CI, Twilio/ops docs, prompt QA tests, accessibility/token audit | done, PASS |
+| Wave 3 | 5 | Persistent rate limits, transcript endpoint, provider tests, integration/relay tests, local fonts, logo variants | done, PASS |
+| Wave 4 | 2 | A11y/token fixes, TTL purge and verified backups | done, PASS |
+| Wave 5 | 2-3 | Live provider smoke, real Twilio/PSTN call, demo video, Devpost submit | next |
 
 ---
 
