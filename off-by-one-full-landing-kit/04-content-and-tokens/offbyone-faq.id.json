@@ -1,0 +1,34 @@
+{
+  "locale": "id-ID",
+  "note": "Optional Indonesian FAQ copy bank matching 05-faq-and-footer-reference.png.",
+  "items": [
+    {
+      "number": "01",
+      "topic": "PRIVASI SUARA",
+      "question": "Apakah percakapan suara saya direkam?",
+      "answer": "Tidak sama sekali. Sesi ini berjalan lewat Twilio Conversation Relay dan tidak ada file audio yang direkam atau disimpan ke disk. Sistem hanya menyimpan transkrip teks untuk memory graph dengan pembersihan otomatis setelah 30 hari.",
+      "tag": "NO AUDIO STORED // 30-DAY TEXT TTL"
+    },
+    {
+      "number": "02",
+      "topic": "AKSES & AKUN",
+      "question": "Apakah saya perlu mendaftar atau membuat akun?",
+      "answer": "Tidak. Off by One dirancang tanpa login wall sesuai batasan produk. Sesi browser diisolasi dengan UUID lokal acak, sedangkan panggilan telepon PSTN diisolasi menggunakan nomor pemanggil E.164 agar antar-sesi tidak bercampur.",
+      "tag": "NO LOGIN WALL // ISOLATED SESSIONS"
+    },
+    {
+      "number": "03",
+      "topic": "PERSISTENSI MEMORI",
+      "question": "Bagaimana Mira mengingat bab sebelumnya?",
+      "answer": "Setiap panggilan ditutup, pipeline asinkron mengekstrak fakta, janji, dan kontradiksi ke SQLite memory graph. Saat Mira menelepon balik di bab berikutnya, simpul memori disuntikkan dalam batas 1.800 token agar ingatan tetap alami.",
+      "tag": "SQLITE MEMORY GRAPH // 5-CALL ARC"
+    },
+    {
+      "number": "04",
+      "topic": "RESET & REPLAY",
+      "question": "Bagaimana cara mengulang cerita dari awal?",
+      "answer": "Gunakan tombol Reset Memory di bagian footer atau Judge Dashboard. Semua simpul memori pada sesi Anda akan dihapus bersih dan alur kembali ke Panggilan 01 (Suspicion) untuk mencoba cabang akhir lain.",
+      "tag": "RESET MEMORY STATE // INSTANT REPLAY"
+    }
+  ]
+}

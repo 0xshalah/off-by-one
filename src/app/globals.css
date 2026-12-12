@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Off by One: sharp editorial tokens. next/font owns the typography variables. */
+:root {
+  --obo-obsidian: #111417;
+  --obo-obsidian-surface: #191e23;
+  --obo-panel: #161b20;
+  --obo-elevated: #13171b;
+  --obo-paper: #efece6;
+  --obo-white: #ffffff;
+
+  /* Documented near-black surface ramp, deep to bright. */
+  --obo-surface-deep: #0b0e11;
+  --obo-surface-0: #0d1013;
+  --obo-surface-1: #0e1114;
+  --obo-surface-2: #111417;
+  --obo-surface-3: #13171b;
+  --obo-surface-4: #14191e;
+  --obo-surface-5: #151a1f;
+  --obo-surface-6: #161b20;
+  --obo-surface-7: #1b2228;
+  --obo-surface-8: #1c2228;
+  --obo-surface-raised: #191e23;
+  --obo-surface-notice: #12171b;
+  --obo-surface-danger: #251411;
+  --obo-surface-ending: #1b1310;
+
+  --obo-slate: #55616d;
+  --obo-slate-muted: #7c8792;
+  --obo-slate-light: #a6b0b9;
+  --obo-text-muted: #7c8792;
+  --obo-text-soft: #b8c1ca;
+  --obo-text-link: #c8d1d9;
+  --obo-logo-subtitle: #9ba5af;
+
+  --obo-terracotta: #c85a32;
+  --obo-terracotta-soft: #e8845e;
+  --obo-terracotta-aa: #b24822;
+  --obo-arch-grey: #d6d1c7;
+
+  --obo-hairline-soft: #1e242a;
+  --obo-hairline: #262c33;
+  --obo-hairline-control: #2e363e;
+  --obo-hairline-strong: #36404a;
+  --obo-hairline-separator: #3c4650;
+  --obo-hairline-hover: #4a5560;
+  --obo-grid-line: rgba(214, 209, 199, 0.07);
+
+  --radius-none: 0px;
+  --radius-sharp: 2px;
+  --radius-control: 3px;
+
+  --obo-ease-swiss: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--obo-obsidian);
+  color: var(--obo-paper);
+}
+
+::selection {
+  background-color: rgba(200, 90, 50, 0.32);
+  color: var(--obo-paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--obo-terracotta);
+  outline-offset: 2px;
+}
+
+/* Procedural hairline grid used by every immersive surface. */
+.obo-hairline-grid {
+  background-color: var(--obo-obsidian);
+  background-image: url("/assets/svg/obsidian-hairline-grid.svg");
+  background-repeat: repeat;
+  background-size: 96px 96px;
+  background-position: 0 0;
+}
+
+/* Logo geometry and the +/-1 landline micro-motion. */
+.obo-mark,
+.obo-right-arc,
+.obo-signal-dot {
+  transition:
+    transform 160ms var(--obo-ease-swiss),
+    opacity 160ms ease;
+}
+
+.obo-mark-interactive:hover .obo-right-arc,
+.obo-lockup-interactive:hover .obo-right-arc {
+  transform: translateY(8px);
+}
+
+.obo-mark-interactive:hover .obo-signal-dot,
+.obo-lockup-interactive:hover .obo-signal-dot {
+  transform: translate(-6px, 6px);
+}
+
+@keyframes obo-landline-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.obo-mark-ringing .obo-signal-dot {
+  animation: obo-landline-pulse 1.4s steps(2, start) infinite;
+}
+
+/* Dense scroll regions stay sharp on Windows. */
+.obo-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--obo-hairline-strong) transparent;
+}
+
+.obo-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.obo-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--obo-hairline-strong);
+}
+
+.obo-scroll::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .obo-right-arc,
+  .obo-signal-dot {
+    transition: none !important;
+  }
+
+  .obo-mark-interactive:hover .obo-right-arc,
+  .obo-lockup-interactive:hover .obo-right-arc,
+  .obo-mark-interactive:hover .obo-signal-dot,
+  .obo-lockup-interactive:hover .obo-signal-dot {
+    transform: none !important;
+  }
+
+  .obo-mark-ringing .obo-signal-dot {
+    animation: none !important;
+  }
+}

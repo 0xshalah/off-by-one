@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "locale": "en-US",
+    "brandName": "Off by One",
+    "brandSubtitle": "FIVE CALLS / ONE MEMORY",
+    "pageTitle": "Off by One: Serialized Real-Time Voice Fiction",
+    "pageDescription": "An off-by-one misdial on a smudged cardboard box, and a stranger who remembers everything you told her last time."
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "The Arc",
+        "href": "#the-arc"
+      },
+      {
+        "label": "Memory Graph",
+        "href": "#memory-graph"
+      },
+      {
+        "label": "Judge View",
+        "href": "/judge"
+      }
+    ],
+    "secondaryAction": {
+      "label": "Call by Phone",
+      "href": "#call-pstn"
+    },
+    "primaryAction": {
+      "label": "Open Line",
+      "href": "/call"
+    }
+  },
+  "hero": {
+    "eyebrowSuffix": "VOICE-FIRST FICTION",
+    "headlineLine1": "An off-by-one misdial.",
+    "headlineLine2Prefix": "A stranger who ",
+    "headlineLine2Italic": "remembers.",
+    "subheadline": "Mira Halvorsen read a smudged number off her late father's cardboard box, one digit off yours. Five real-time landline calls, one persistent memory graph, and three endings shaped by what you share.",
+    "primaryCta": {
+      "label": "Answer Call 01",
+      "href": "/call"
+    },
+    "secondaryCta": {
+      "label": "Dial via Browser",
+      "href": "/call?mode=browser"
+    },
+    "transparencyLine": "AI VOICE EXPERIENCE  |  LIVE TRANSCRIPT ENABLED  |  NO AUDIO STORED",
+    "stageTags": {
+      "topLeft": "INCOMING / KITCHEN LANDLINE",
+      "bottomRight": "BOX #04: 8920 -> 8921 (+1)"
+    },
+    "telemetryDefaults": {
+      "lineStatus": "LIVE",
+      "audioRetention": "30-DAY TRANSCRIPT TTL"
+    }
+  },
+  "chapters": [
+    {
+      "number": "01",
+      "title": "SUSPICION",
+      "callLabel": "CALL 01 OF 05",
+      "trustDisplay": "10/100",
+      "trustRange": "10 -> 25",
+      "memoryNodesDisplay": "00",
+      "interruptSensitivity": "medium",
+      "gate": "caller_name != null",
+      "summary": "A classic off-by-one misdial from her father's handwriting on a packing box. She softens just enough to ask your first name.",
+      "sampleCue": "Wait. You are not Martin from the probate office, are you?"
+    },
+    {
+      "number": "02",
+      "title": "CURIOSITY",
+      "callLabel": "CALL 02 OF 05",
+      "trustDisplay": "25/100",
+      "trustRange": "25 -> 40",
+      "memoryNodesDisplay": "01",
+      "interruptSensitivity": "medium",
+      "gate": "fact_count >= 1",
+      "summary": "Deliberate redial. She admits she knew it was a wrong number and learns one concrete personal detail she will carry forward.",
+      "sampleCue": "You were just the first person all week who did not ask what the house is worth."
+    },
+    {
+      "number": "03",
+      "title": "THE FAVOR",
+      "callLabel": "CALL 03 OF 05",
+      "trustDisplay": "40/100",
+      "trustRange": "40 -> 55",
+      "memoryNodesDisplay": "03",
+      "interruptSensitivity": "low",
+      "gate": "opinion_captured == true",
+      "summary": "She finds a cryptic note in her father's desk while sorting boxes and asks a complete stranger for an honest take.",
+      "sampleCue": "I need an answer from someone who does not stand to inherit the floorboards."
+    },
+    {
+      "number": "04",
+      "title": "TROUBLE",
+      "callLabel": "CALL 04 OF 05",
+      "trustDisplay": "55/100",
+      "trustRange": "55 -> 80 / 35",
+      "memoryNodesDisplay": "04",
+      "interruptSensitivity": "high",
+      "gate": "calmed == true || escalated == true",
+      "summary": "A cash buyer pressures her at the front door. Pacing spikes and barge-in sensitivity shifts to high for tense real-time turn-taking.",
+      "sampleCue": "Sorry, hold on. He is knocking again. Tell me straight, do I open it?"
+    },
+    {
+      "number": "05",
+      "title": "RESOLUTION",
+      "callLabel": "CALL 05 OF 05",
+      "trustDisplay": "78/100",
+      "trustRange": "3 BRANCHING ENDINGS",
+      "memoryNodesDisplay": "05",
+      "interruptSensitivity": "low",
+      "gate": "ending_delivered == true",
+      "summary": "Final decision shaped deterministically by accumulated trust and recalled facts: keep the house, sign the sale flatly, or postpone.",
+      "sampleCue": "Before I take his name off the mailbox, I wanted to tell the one person who listened."
+    }
+  ],
+  "branchingEndings": [
+    {
+      "id": "high-trust",
+      "condition": "trust >= 70 AND fact_count >= 3",
+      "label": "Keeps the House",
+      "detail": "Recalls at least two verbatim facts you shared and takes her father's name off the mailbox."
+    },
+    {
+      "id": "middle",
+      "condition": "40 <= trust < 70 OR fact_count < 3",
+      "label": "Postpones the Sale",
+      "detail": "Unsure why, except that talking to a stranger made the coastal house feel less empty."
+    },
+    {
+      "id": "low-trust",
+      "condition": "trust < 40",
+      "label": "Signs the Sale Flatly",
+      "detail": "Polite, distant, and final, closing the door on both the house and the friendship."
+    }
+  ]
+}

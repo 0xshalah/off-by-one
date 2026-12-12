@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-label="Off by One">
+  <style>
+    .bg { fill: #EFECE6; }
+    .ring { fill: #111417; }
+    .dot { fill: #C85A32; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #111417; }
+      .ring { fill: #EFECE6; }
+      .dot { fill: #C85A32; }
+    }
+  </style>
+  <rect class="bg" x="0" y="0" width="320" height="320" rx="16" />
+  <g transform="translate(160,160) scale(0.76) translate(-160,-160)">
+    <path class="ring" d="M 142.00,52.28 A 116.00,116.00 0 1,0 142.00,283.72 L 142.00,237.54 A 70.00,70.00 0 1,1 142.00,98.46 Z" />
+    <path class="ring" d="M 158.00,44.28 A 116.00,116.00 0 1,1 158.00,275.72 L 158.00,229.54 A 70.00,70.00 0 1,0 158.00,90.46 Z" />
+    <rect class="dot" x="236" y="40" width="36" height="36" />
+  </g>
+</svg>

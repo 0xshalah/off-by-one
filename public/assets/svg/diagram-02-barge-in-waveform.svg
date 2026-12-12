@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 220" role="img" aria-label="Turn-taking and barge-in detection waveform showing Mira speaking, caller interrupting, 180ms halt recovery, and 8 second silence prompt">
+  <title>Step 02: Pacing and Barge-In Detection</title>
+  <rect width="420" height="220" fill="#13171B"/>
+  <rect x="0.5" y="0.5" width="419" height="219" fill="none" stroke="#262C33"/>
+
+  <!-- Mira Track -->
+  <text x="24" y="34" font-family="'Noto Sans Mono', monospace" font-size="9" fill="#A6B0B9">MIRA: "Wait... Martin?"</text>
+  <line x1="24" y1="64" x2="396" y2="64" stroke="#262C33" stroke-width="1"/>
+  <rect x="24" y="59" width="3" height="10" fill="#EFECE6"/><rect x="37" y="55" width="3" height="18" fill="#EFECE6"/><rect x="50" y="50" width="3" height="28" fill="#EFECE6"/><rect x="63" y="56" width="3" height="16" fill="#EFECE6"/><rect x="76" y="47" width="3" height="34" fill="#EFECE6"/><rect x="89" y="52" width="3" height="24" fill="#EFECE6"/><rect x="102" y="49" width="3" height="30" fill="#EFECE6"/><rect x="115" y="57" width="3" height="14" fill="#EFECE6"/><rect x="128" y="53" width="3" height="22" fill="#EFECE6"/><rect x="141" y="56" width="3" height="16" fill="#EFECE6"/><rect x="154" y="60" width="3" height="8" fill="#424C56"/><rect x="167" y="61" width="3" height="6" fill="#424C56"/><rect x="180" y="62" width="3" height="4" fill="#424C56"/><rect x="193" y="62" width="3" height="4" fill="#424C56"/><rect x="206" y="61" width="3" height="6" fill="#424C56"/><rect x="219" y="59" width="3" height="10" fill="#424C56"/><rect x="232" y="56" width="3" height="16" fill="#424C56"/><rect x="245" y="58" width="3" height="12" fill="#424C56"/><rect x="258" y="60" width="3" height="8" fill="#424C56"/><rect x="271" y="61" width="3" height="6" fill="#424C56"/><rect x="284" y="59" width="3" height="10" fill="#424C56"/><rect x="297" y="57" width="3" height="14" fill="#424C56"/><rect x="310" y="59" width="3" height="10" fill="#424C56"/><rect x="323" y="61" width="3" height="6" fill="#424C56"/><rect x="336" y="60" width="3" height="8" fill="#424C56"/><rect x="349" y="58" width="3" height="12" fill="#424C56"/><rect x="362" y="60" width="3" height="8" fill="#424C56"/><rect x="375" y="62" width="3" height="4" fill="#424C56"/>
+
+  <!-- Caller Track -->
+  <text x="24" y="100" font-family="'Noto Sans Mono', monospace" font-size="9" fill="#A6B0B9">CALLER: Speaking</text>
+  <rect x="114" y="88" width="118" height="16" fill="#C85A32" fill-opacity="0.18" stroke="#C85A32" stroke-width="1"/>
+  <text x="173" y="99" text-anchor="middle" font-family="'Noto Sans Mono', monospace" font-size="8" font-weight="600" fill="#E8845E">BARGE-IN DETECTED</text>
+  <line x1="24" y1="126" x2="396" y2="126" stroke="#262C33" stroke-width="1"/>
+  <rect x="24" y="124" width="3" height="4" fill="#55616D"/><rect x="37" y="124" width="3" height="4" fill="#55616D"/><rect x="50" y="123" width="3" height="6" fill="#55616D"/><rect x="63" y="124" width="3" height="4" fill="#55616D"/><rect x="76" y="124" width="3" height="4" fill="#55616D"/><rect x="89" y="123" width="3" height="6" fill="#55616D"/><rect x="102" y="122" width="3" height="8" fill="#55616D"/><rect x="115" y="117" width="3" height="18" fill="#C85A32"/><rect x="128" y="111" width="3" height="30" fill="#C85A32"/><rect x="141" y="107" width="3" height="38" fill="#C85A32"/><rect x="154" y="113" width="3" height="26" fill="#C85A32"/><rect x="167" y="109" width="3" height="34" fill="#C85A32"/><rect x="180" y="112" width="3" height="28" fill="#C85A32"/><rect x="193" y="116" width="3" height="20" fill="#C85A32"/><rect x="206" y="119" width="3" height="14" fill="#C85A32"/><rect x="219" y="122" width="3" height="8" fill="#C85A32"/><rect x="232" y="123" width="3" height="6" fill="#55616D"/><rect x="245" y="124" width="3" height="4" fill="#55616D"/><rect x="258" y="124" width="3" height="4" fill="#55616D"/><rect x="271" y="123" width="3" height="6" fill="#55616D"/><rect x="284" y="121" width="3" height="10" fill="#55616D"/><rect x="297" y="119" width="3" height="14" fill="#55616D"/><rect x="310" y="122" width="3" height="8" fill="#55616D"/><rect x="323" y="123" width="3" height="6" fill="#55616D"/><rect x="336" y="124" width="3" height="4" fill="#55616D"/><rect x="349" y="124" width="3" height="4" fill="#55616D"/><rect x="362" y="124" width="3" height="4" fill="#55616D"/><rect x="375" y="124" width="3" height="4" fill="#55616D"/>
+
+  <!-- Vertical Barge-In Cut Marker -->
+  <line x1="115" y1="38" x2="115" y2="152" stroke="#C85A32" stroke-width="1.2" stroke-dasharray="3 2"/>
+
+  <!-- Timing Calipers -->
+  <g stroke="#55616D" stroke-width="1">
+    <line x1="24" y1="166" x2="164" y2="166"/>
+    <line x1="24" y1="161" x2="24" y2="171"/>
+    <line x1="164" y1="161" x2="164" y2="171"/>
+    <line x1="176" y1="166" x2="396" y2="166"/>
+    <line x1="176" y1="161" x2="176" y2="171"/>
+    <line x1="396" y1="161" x2="396" y2="171"/>
+  </g>
+  <text x="94" y="182" text-anchor="middle" font-family="'Noto Sans Mono', monospace" font-size="8.5" fill="#EFECE6">180MS HALT RECOVERY</text>
+  <text x="286" y="182" text-anchor="middle" font-family="'Noto Sans Mono', monospace" font-size="8.5" fill="#A6B0B9">8S SILENCE PROMPT</text>
+  <text x="210" y="203" text-anchor="middle" font-family="'Noto Sans Mono', monospace" font-size="8.5" fill="#7C8792" letter-spacing="0.06em">INTERRUPT SENSITIVITY: CHAPTER-PACED</text>
+</svg>

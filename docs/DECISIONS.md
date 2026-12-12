@@ -1,0 +1,218 @@
+# Off by One - Decision Log
+
+**Status:** living document
+**Scope:** product and architecture decisions that resolve conflicts between the PRD, the design kits, and the v0.1 scaffold
+**Related:** `docs/PRD.md` (canonical product source), `docs/ARCHITECTURE.md` (module contracts), `docs/PROJECT_AUDIT.md` (defects and remediation)
+
+Each entry records the decision, the context that forced it, the rationale, and the consequences we accept.
+
+---
+
+## D1 - `/` is the immersive experience; `/about` is the marketing landing
+
+**Decision.** The root route `/` renders the immersive experience: a dark landline stage, one dominant `Pick Up` action, the chapter rail, live telemetry, and `?judge=1` support. The full five-section marketing page from the landing kit lives at `/about`.
+
+**Context.** PRD section 7 requires the public URL to "stay clean and immersive (dark landline aesthetic, single Pick Up button)". The landing kit was built as a five-section marketing page and assumed it would own `/`.
+
+**Rationale.** The judging moment is the phone call, not a scroll. A judge who opens the URL should be one click from the experience, not four sections down. Keeping the marketing page preserves all of the kit's work without violating the PRD.
+
+**Consequences.**
+- Two public surfaces to maintain and keep visually consistent.
+- The `/about` page needs its own metadata and a clear "start the call" CTA back to `/`.
+- Internal links that assumed a single long page must point to `/about#the-arc`, `/about#judge-view`, and so on.
+- Resolves audit P3 and remediation P0-1.
+
+---
+
+## D2 - Judge mode is `/?judge=1`; `/judge` redirects
+
+**Decision.** Judge mode is a query parameter on the immersive route. `/judge` issues a permanent redirect to `/?judge=1`.
+
+**Context.** PRD section 7 specifies `?judge=1`. The landing kit hardcodes `/judge` in three places (`offbyone-landing.en.json:291,359`; `offbyone-hero.en.json:21`).
+
+**Rationale.** The PRD is the product source of truth, and "a mode, not a route" avoids duplicating the phone UI and the realtime panel. The redirect keeps existing kit links and any printed Devpost URL working.
+
+**Consequences.**
+- One implementation of the judge panel, mounted conditionally.
+- Redirect must be a 308/301 in `next.config.ts` or an App Router `redirect()`, not a client-side push.
+- Deep links to `/judge?session=...` must preserve the query string in the redirect.
+- Resolves audit P2 and H4.
+
+---
+
+## D3 - One canonical content JSON: `offbyone-landing.en.json`
+
+**Decision.** `src/content/offbyone-landing.en.json` is the only landing content file. Its structure is the schema the components read, including `theArc.chapters`. `offbyone-hero.en.json` is retired.
+
+**Context.** Two JSON files exist with incompatible schemas: the hero handoff exposes top-level `chapters` (`offbyone-hero.en.json:57`), while the landing kit nests them under `theArc.chapters` (`offbyone-landing.en.json:107-113`). The two hero components differ by five lines because of this.
+
+**Rationale.** Duplicate content always drifts. One file means one place to fix copy, one schema to type, and one import path for every component.
+
+**Consequences.**
+- The handoff component must be updated to import the canonical file and read `theArc.chapters` before it is used.
+- `off-by-one-hero-handoff/content/offbyone-hero.en.json` stays in the kit archive as historical material but is not copied into `src/`.
+- Any future localization follows the same pattern: one file per locale, same schema.
+- Resolves audit H1, H2, and remediation P0-2.
+
+---
+
+## D4 - Chapter pacing: Calls 1-3 low, Call 4 high, Call 5 low
+
+**Decision.** `interruptSensitivity` is `low` for chapters 1, 2, and 3, `high` for chapter 4, and `low` for chapter 5.
+
+**Context.** PRD section 6.3 is explicit. Both content JSON files say `medium` for chapters 1 and 2 (`offbyone-landing.en.json:123,137`; `offbyone-hero.en.json:65,77`), which would make the marketing copy disagree with the runtime config.
+
+**Rationale.** The arc is guarded, guarded, guarded, urgent, unhurried. Adding a `medium` state in the middle weakens the contrast that the Call 4 stress test depends on.
+
+**Consequences.**
+- `CHAPTER_CONFIG` in `src/lib/state-machine.ts` is the runtime source of truth; content JSON must match it.
+- The Call 4 demo beat must show the transition from `low` to `high` on the judge panel.
+- If `medium` is ever wanted, it becomes a deliberate change to PRD 6.3, not a copy edit.
+- Resolves audit P1 and remediation P2-5.
+
+---
+
+## D5 - Transcript export is `.txt`
+
+**Decision.** The judge action downloads a plain text transcript named with the session key and date, for example `off-by-one-transcript-web_abc123.txt`. There is no JSON export in the product UI.
+
+**Context.** PRD section 7 says `Export Transcript (.txt)` and frames it as proof that no audio is stored. The landing kit label says `Download Session Log JSON` (`offbyone-landing.en.json:288`).
+
+**Rationale.** A text file is legible to a judge without tooling, matches the privacy story ("text only, no audio"), and avoids exposing internal schema or timestamps that need explanation.
+
+**Consequences.**
+- The export route reads `turns` for the session, orders by `created_at`, and streams `text/plain; charset=utf-8`.
+- JSON remains available to developers through the judge session API, but not as the advertised judge action.
+- Resolves audit P4 and L13.
+
+---
+
+## D6 - Simulation first: builds and demos without credentials
+
+**Decision.** With `SIMULATION_MODE=1` and no provider keys, the app must install, build, run, and demonstrate the full state machine locally. Real Twilio, Deepgram, Gemini, OpenAI, and ElevenLabs adapters activate only when their environment variables exist.
+
+**Context.** Judging and development cannot depend on live credentials or a funded Twilio balance at every moment. The PRD also requires a fresh clone to run a first local call in under 60 seconds.
+
+**Rationale.** Deterministic mock providers make the product testable, keep CI free, and let a reviewer see the memory graph, gates, and endings without spending credit. It also protects the demo from provider outages.
+
+**Consequences.**
+- Every provider boundary needs a mock implementation with the same interface as the real adapter.
+- The UI must label simulated mode honestly, so a judge never mistakes a mock call for a live PSTN call.
+- Tests run against mocks; a small number of opt-in integration tests exercise real providers.
+- `SIMULATION_MODE=1` must be documented in `README.md` and `.env.example`.
+
+---
+
+## D7 - SQLite via better-sqlite3 with WAL; `flags_json` added to `sessions`
+
+**Decision.** Persistence is SQLite through `better-sqlite3` in WAL mode on a persistent volume. The `sessions` table adds a `flags_json` column beyond the column list in PRD section 5.
+
+**Context.** PRD section 5 lists `sessions(session_key, chapter, trust, caller_name, ending_branch, active_config_json, updated_at)`. The gate logic needs durable booleans and counters: `factCount`, `opinionCaptured`, `calmed`, `escalated`, `endingDelivered`. Deriving them from `memory_nodes` on every turn is possible but fragile: a node can be edited or low-confidence, and `calmed`/`escalated` are turn-level judgments with no natural node kind.
+
+**Rationale.** `flags_json` is a single TEXT column, `NOT NULL DEFAULT '{}'`, holding a small, versioned JSON object. It keeps gate state atomic with the session row, avoids schema churn for each new gate, and lets the state machine stay a pure function over `SessionRecord`. This is a deliberate, justified deviation from the PRD's literal column list, not an accident.
+
+**Consequences.**
+- `flags_json` is validated on read and defaults to zeroed flags for legacy rows.
+- SQLite has no JSON constraint by default; application code owns the shape, and a schema version field guards migrations.
+- WAL gives concurrent readers while the relay writes; the relay and Next.js server must share the same database file, not separate copies.
+- The PRD remains the product source; this deviation is recorded here and referenced from the audit (P6).
+
+---
+
+## D8 - Tailwind 3 plus CSS variables as the token bridge; no runtime token generator
+
+**Decision.** Styling is Tailwind CSS 3 with the design tokens exposed as CSS custom properties in `globals.css`. The Tailwind theme maps to those variables where practical. There is no build step or runtime script that generates tokens from `tokens.json`.
+
+**Context.** Three token sources already disagree: `design-tokens.css`, `tailwind.theme.snippet.ts`, and `tokens.json` (audit B2). A generator was considered to make one source authoritative.
+
+**Rationale.** Tailwind 3 is stable, well understood, and already in `package.json`. CSS variables give runtime theming and a clean bridge between brand tokens and utility classes without adding a codegen dependency or a watch process. A generator is the right answer only once the palette stops changing weekly; right now it would add ceremony without removing the real problem, which is that components hardcode hex values instead of using tokens.
+
+**Consequences.**
+- `src/app/globals.css` is the single runtime token surface; `tokens.json` and the Tailwind snippet must be kept in sync manually until a generator is justified.
+- Components must use token-backed classes or `var(--obo-*)`, never raw hex. This is enforced in review and tracked in the audit (L8).
+- Revisit a generator only after the palette is frozen for the submission.
+- Tailwind 4 is explicitly out of scope for the hackathon window.
+
+---
+
+## D9 - One container, one public port, Caddy in front of Next and the relay
+
+**Decision.** Production runs as a single container. Caddy listens on the public
+port, proxies `/ws` to the relay on an internal port, and proxies everything else
+to Next.js. SQLite and `metrics.jsonl` live on one persistent volume at `/data`.
+
+**Context.** The relay writes sessions, nodes, turns, and events while Next.js
+reads them for the judge panel. Running the two as separate Fly process groups
+would put them on different machines and different volumes, so the judge panel
+would read a different database than the call writes. A raw TCP service for the
+WebSocket would also need separate TLS handling.
+
+**Rationale.** One origin gives `wss://host/ws` and `https://host` the same
+certificate and hostname, which matches `PUBLIC_BASE_URL` and `RELAY_WS_URL`.
+One volume gives all processes the same SQLite file. One healthcheck target
+simplifies Fly and Railway.
+
+**Consequences.**
+- `scripts/start-all.mjs` supervises Next, the relay, and Caddy, and forwards
+  signals so the container exits cleanly.
+- The relay must bind loopback only; Caddy is the only public listener.
+- Local development can still run `npm run dev` and `npm run relay` separately.
+- Deployment docs must explain the volume mount and the `/ws` proxy.
+
+---
+
+## D10 - Rate limits are persisted, not in-memory
+
+**Decision.** Outbound callback limits are stored in SQLite and survive process
+restarts. The limits are 1 per session per minute in Judge Mode, 1 per hour for
+public browser callbacks, 1 per PSTN number per hour, 20 outbound PSTN calls per
+day globally, and a global 50 calls per day cap.
+
+**Context.** The v0.1 callback route used a `Map` in process memory. A restart
+or a second process resets the toll-fraud guard.
+
+**Rationale.** The PRD treats anti-fraud as a hard requirement, and an in-memory
+counter is not a guard. A small `outbound_calls` table with timestamps is enough
+for a single-container deployment and makes the limits auditable.
+
+**Consequences.**
+- Add an `outbound_calls` table and index on `created_at`.
+- The callback route checks the table inside a transaction before placing a call.
+- Tests must prove the limits survive a new DB connection.
+
+---
+
+## D11 - Transcript export reads a dedicated text endpoint
+
+**Decision.** `GET /api/session/transcript?key=...` returns
+`text/plain; charset=utf-8` with every turn in chronological order. The judge
+panel and the landing shell download that endpoint, not the capped judge JSON.
+
+**Context.** The v0.1 shell reused `GET /api/judge/session`, which returns at
+most 40 recent turns for the panel. A judge exporting a full session would get a
+truncated transcript.
+
+**Rationale.** One purpose per endpoint. The judge JSON stays small and fast for
+polling; the transcript endpoint can stream the full session without bloating
+the panel payload.
+
+**Consequences.**
+- The endpoint validates the session key and returns 404 for unknown sessions.
+- No audio is read or written; only `turns.text` is exported.
+- Both the landing shell and the judge panel use the same download helper.
+
+---
+
+## Open questions
+
+These are unresolved and should be answered before the Jan 8 gate.
+
+1. **PSTN or browser first for judging?** The PRD lists browser callback as primary and a permanent PSTN number as required by the rules. Do we optimize the demo video and judge instructions for browser-to-browser (cheaper, more reliable) or for a real phone call (more visceral, more carrier risk)? Current lean: browser for the live demo, PSTN number visible and working for judges who prefer it.
+
+2. **Should `/` eventually merge the marketing hero?** The immersive root is right for judging, but it hides the craft of the landing page. Is a compact marketing strip above the phone stage worth the loss of the single-action focus? Current lean: no before submission; reconsider after judging.
+
+3. **Which ElevenLabs voice id?** The PRD locks the performance direction (understated North American female, mid-30s to early 40s, close-mic, slight rasp) but not a specific voice. We need one id for the demo and a documented fallback to Google Neural2. Audition at least three candidates against the Call 1 and Call 5 scripts.
+
+4. **How should simulated mode be labelled in the UI?** A persistent badge is honest but breaks immersion during the demo. A one-line disclosure under the call button may be enough. Needs a design call.
+
+5. **Do the kit zips stay in the submission repo?** They are byte-identical archives and add 28.6 MB. Keeping them proves provenance; removing them keeps the clone fast. Current lean: keep the folders, drop the zips before the final submission.

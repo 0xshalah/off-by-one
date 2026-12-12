@@ -1,0 +1,46 @@
+# Keep the build context small and free of secrets. Mirrors .gitignore plus the
+# design kits, which are source material and are never needed at runtime.
+
+# dependencies and build output
+node_modules
+.next
+out
+build
+dist
+next-env.d.ts
+*.tsbuildinfo
+
+# git and tooling metadata
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# local data and SQLite side files
+data
+*.db
+*.db-wal
+*.db-shm
+metrics.jsonl
+logs
+coverage
+test-results
+playwright-report
+
+# secrets (never ship an env file inside the image)
+.env
+.env.*
+.env.local
+*.pem
+
+# design kits and archives (not needed at runtime)
+*.zip
+off-by-one-brand-kit
+off-by-one-full-landing-kit
+off-by-one-hero-handoff
+
+# docs and editor leftovers
+*.md
+.DS_Store
+Thumbs.db

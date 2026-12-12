@@ -1,0 +1,78 @@
+# Off by One on Fly.io (decision D9: one container, one port, one volume).
+#
+# The app name is a placeholder. "off-by-one" may already be taken, so pick your
+# own and update it everywhere:
+#   1. `app` below
+#   2. PUBLIC_BASE_URL  -> https://<your-app>.fly.dev
+#   3. RELAY_WS_URL     -> wss://<your-app>.fly.dev/ws
+# See docs/DEPLOYMENT.md for the full runbook.
+
+app = "off-by-one"
+primary_region = "sin"
+
+# Graceful stop: start-all.mjs forwards SIGTERM to Next, relay and Caddy.
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  RELAY_PORT = "8081"
+  DATABASE_PATH = "/data/off-by-one.db"
+  METRICS_PATH = "/data/metrics.jsonl"
+  NEXT_TELEMETRY_DISABLED = "1"
+  # Flip to "0" as a non-secret default only after the Twilio and LLM keys are
+  # in place. The deploy runbook sets it with `fly secrets set`.
+  SIMULATION_MODE = "0"
+
+[http_service]
+  # Caddy is the only public listener; Next and the relay are internal.
+  internal_port = 8080
+  force_https = true
+  # false is the legacy spelling of "off": never sleep the only machine that
+  # holds the SQLite volume.
+  auto_stop_machines = false
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 200
+    soft_limit = 100
+
+  # Fly marks a check unhealthy after three consecutive failures. There is no
+  # per-check retry count in fly.toml; the Docker HEALTHCHECK uses --retries=3.
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "1gb"
+
+# The volume must exist before the first deploy, in the same region:
+#   fly volumes create obo_data --region sin --size 1
+[[mounts]]
+  source = "obo_data"
+  destination = "/data"
+
+# Secrets are never written here. Set them with `fly secrets set`:
+#   TWILIO_ACCOUNT_SID   Twilio account SID
+#   TWILIO_AUTH_TOKEN    Twilio auth token
+#   TWILIO_API_KEY       Twilio API key SID (Voice JS SDK)
+#   TWILIO_API_SECRET    Twilio API key secret
+#   TWILIO_TWIML_APP_SID TwiML app SID for browser calls
+#   TWILIO_PHONE_NUMBER  E.164 number, for example +15551234567
+#   TWILIO_VOICE_ID      ElevenLabs voice id or Twilio voice name
+#   GEMINI_API_KEY       primary LLM
+#   OPENAI_API_KEY       fallback LLM
+#   JUDGE_PIN            gate for PIN-protected outbound calls
+#   PUBLIC_BASE_URL      https://<your-app>.fly.dev
+#   RELAY_WS_URL         wss://<your-app>.fly.dev/ws
+#   SIMULATION_MODE      0 for live providers, 1 for a credential-free demo

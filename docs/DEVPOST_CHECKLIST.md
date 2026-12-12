@@ -1,0 +1,389 @@
+# Devpost Submission Checklist - Off by One
+
+**Status:** Submission plan, v0.1
+**Last updated:** 2026-12-12
+**Event:** Twilio Voice AI Hackathon
+**Track:** Track 2 - The Voice-First NPC
+**Deadline:** 2027-01-25 17:00 PT (2027-01-26 08:00 GMT+7)
+**Judging window:** 2027-02-04 to 2027-02-16 PT
+**Target submit date:** 2027-01-19
+**Buffer:** 2027-01-25 17:00 PT hard stop
+
+The submission is not done when the form is submitted. The app and the PSTN
+number must stay live and working through **2027-02-16**.
+
+---
+
+## 1. Required Devpost fields
+
+Fill every field. A missing field can reject the entry before a judge ever calls.
+
+| Field | Required value | Where to get it | Status |
+| --- | --- | --- | --- |
+| Project name | `Off by One` | This document | ready |
+| Tagline | `An off-by-one misdial on a smudged cardboard box, and a stranger who remembers everything you told her last time.` | PRD section 1 | ready |
+| Track | `Track 2 - The Voice-First NPC` | PRD header | ready |
+| Built with | See section 1.1 | `package.json`, architecture | ready |
+| Repository URL | `https://github.com/<owner>/off-by-one` | GitHub, public, MIT | placeholder |
+| Video URL | `https://youtu.be/<video-id>` | Public YouTube, 2:50 or less | placeholder |
+| Live app URL | `https://<app-domain>` | Deployment | placeholder |
+| Judge mode URL | `https://<app-domain>/?judge=1` | Deployment | placeholder |
+| PSTN number | `+1 <number>` in E.164 or readable form | Twilio Console | placeholder |
+| Judge PIN | `<judge-pin>` | Hosting secret `JUDGE_PIN` | placeholder |
+| Testing instructions | See section 2 | This document | draft ready |
+| Description fields (labels vary) | See section 3 | This document | draft ready |
+| "What is real vs simulated" | See section 4 | This document | required |
+| Team members (if requested) | `<name>` and `<email>` | Devpost account | placeholder |
+| Country / eligibility (if requested) | `<country>` | Devpost profile | check rules |
+| Code of conduct / terms | Accepted | Devpost form | required |
+
+### 1.1 "Built with" tags
+
+Use the tags that match the shipped code. Do not tag a tool that is not in the
+build.
+
+Required:
+
+- Next.js
+- React
+- TypeScript
+- Node.js
+- Twilio
+- Twilio Conversation Relay
+- Twilio Voice JS SDK
+- Deepgram
+- ElevenLabs
+- Google Cloud TTS
+- Gemini
+- OpenAI
+- SQLite
+- Tailwind CSS
+- Caddy
+- Fly.io or Railway (whichever ships)
+- Docker
+
+Optional only if true at submission:
+
+- GitHub Actions (CI)
+- Playwright (if the E2E tests ship)
+- Vitest
+
+Do not tag: Kubernetes, Redis, PostgreSQL, a vector database, a framework that is
+not used, or a provider that is only a fallback and never configured. Judges
+notice mismatch between tags and the repo.
+
+---
+
+## 2. Testing instructions (paste into Devpost)
+
+Keep this short and literal. Judges should not have to read the README to start.
+
+```text
+Off by One is a live voice experience. Two ways to try it:
+
+1. Browser (recommended, no phone number needed)
+Open https://<app-domain>/?judge=1 in Chrome or Edge on desktop.
+Allow microphone access. Press "Pick Up". You are in a live Twilio WebRTC call
+with Mira. The Judge panel on the right shows the memory graph, trust, chapter,
+and latency in real time.
+
+2. Phone
+Call +1 <number>. You will hear a 2-second disclosure, then Mira answers.
+No audio is stored. Standard call rates may apply.
+
+Judge controls:
+- Enter the PIN <judge-pin> in the Judge panel before using the callback. When
+  JUDGE_PIN is set, the callback rejects a missing or wrong PIN.
+- "Trigger Callback" calls the browser back. Wait at least 60 seconds between
+  attempts.
+- "Seed" jumps to any chapter and to the high-trust or low-trust Call 5 preset.
+- "Reset Memory" starts the current browser session over at Call 1.
+- "Export Transcript (.txt)" downloads text only.
+
+Known limits at submission:
+- "Export Transcript (.txt)" downloads the full session text.
+- The panel's "Trigger Callback" calls the browser. A PSTN outbound callback is
+  available through the callback API with mode "pstn", not through the panel UI.
+- The callback rings immediately; a five-second scheduled delay is not
+  implemented.
+
+If the app is unreachable, the deployment is being restarted. Try again in two
+minutes or use the repository quickstart with SIMULATION_MODE=1.
+```
+
+Rules:
+
+- The PIN goes in the Devpost testing instructions, never in the public README,
+  never in a screenshot, never in the video.
+- Do not put the PIN in a URL. The browser stores it only in the form field.
+- If the number changes, update the testing instructions and the README before
+  the deadline. After the deadline, update only if the number is broken.
+- Include the browser requirement. The Voice SDK needs a secure origin and
+  microphone permission. Safari on iOS can work but is not the primary target;
+  say Chrome or Edge on desktop.
+- Do not promise a feature that is not working on submission day.
+
+---
+
+## 3. Copy blocks
+
+### 3.1 Short description (about 60 words)
+
+> Off by One is a serialized voice fiction where a wrong number remembers you.
+> Mira Halvorsen is clearing out her late father's house when she misdials your
+> number. By the second call she is calling back on purpose. Five calls, one
+> persistent memory graph, and three endings shaped by what you choose to tell
+> her. Built with Twilio Conversation Relay and a live Judge Dashboard.
+
+### 3.2 Long description (draft)
+
+> **A wrong number that remembers.**
+>
+> Off by One is a five-call serialized voice fiction built for Track 2. Mira
+> Halvorsen, 41, is packing up her late father's house in a cold coastal town. She
+> reads a smudged phone number off a cardboard box and dials one digit wrong. You
+> answer.
+>
+> By Call 2 she is calling back on purpose. She remembers your name, the sister
+> you mentioned, the fact you hate rainy Tuesdays. By Call 5 the house, the
+> friendship, and what she remembers depend on what you told her.
+>
+> **Not a chatbot on a phone line.**
+>
+> - Chapter progression is enforced in server code, not by the prompt. The model
+>   improvises inside a chapter; the server owns the gates, trust, and endings.
+> - Memory extraction runs asynchronously after each turn, so the spoken reply
+>   never waits for a database write.
+> - The NPC initiates: a real Twilio callback rings your browser for Call 2.
+> - Call 4 changes pacing to high interrupt sensitivity, so barge-in feels urgent.
+> - Call 5 branches three ways based on accumulated trust and recalled facts.
+> - A Judge Dashboard shows the graph, trust meter, active config, gates, and
+>   measured turn latency live.
+>
+> **How it is built.**
+>
+> Twilio Conversation Relay handles speech in and out. Deepgram transcribes,
+> ElevenLabs speaks, Google Neural2 is the voice fallback. Gemini 2.5 Flash
+> streams the reply, with GPT-4o-mini as the LLM fallback. SQLite stores the
+> session, memory nodes, turns, and events on a persistent volume. A single Caddy
+> container serves the Next.js app and the relay on one origin.
+>
+> **Privacy.**
+>
+> No audio is stored. Transcripts are text only, and the retention policy is
+> documented in `docs/PRIVACY.md` with its implementation status. No third-party
+> analytics. Browser sessions are isolated by a local UUID; PSTN sessions by the
+> caller's number. Reset Memory deletes the current session.
+>
+> **What is real.**
+>
+> The live call, the state machine, the SQLite graph, the callback, the endings,
+> and the Judge Dashboard are real. The repository also runs without credentials
+> in simulation mode for local review. The Devpost testing instructions label
+> which path you are on.
+
+Adjust every claim to the shipped build on submission day. If the deployed
+purge schedule or a latency measurement is not verified, remove or qualify the
+claim.
+
+---
+
+## 4. What is real vs simulated (required honesty block)
+
+Paste a version of this into the Devpost description or the README. It protects
+credibility and matches `README.md`.
+
+| Capability | Real at submission | Simulated or unavailable |
+| --- | --- | --- |
+| Five-call arc, gates, trust, endings | Yes, deterministic server code | - |
+| Memory graph and session isolation | Yes, SQLite with WAL | - |
+| Judge panel, chapter seeding, reset | Yes | - |
+| Browser voice call | Live Twilio Voice SDK | In-process mock only with `SIMULATION_MODE=1` |
+| PSTN inbound number | Live Twilio number | Not simulated |
+| Browser callback | Live Twilio REST call | Scripted local callback in simulation |
+| PSTN outbound callback | Live Twilio REST call via `mode: "pstn"` and a destination; requires `JUDGE_PIN`; API only, no panel UI | Not simulated |
+| Mira dialogue | Gemini 2.5 Flash with GPT-4o-mini fallback | Scripted mock provider when unconfigured |
+| Voice | ElevenLabs Flash v2.5 with Google Neural2 fallback | Mock TTS |
+| Latency | Measured `totalTurnMs` samples | Synthetic samples in simulation |
+| First-audio p95 | `<measured / not measured>` | Do not claim 1,500 ms unless measured |
+| Transcript export | Text only, full session | - |
+| 30-day purge | Script implemented for turns and events; deployed schedule unverified; memory nodes kept by default | State the real policy |
+
+The judge may open the repo and run `SIMULATION_MODE=1`. That is a feature, not a
+confession. Label it clearly and never present a simulated call as a live one.
+
+---
+
+## 5. Submission order and dates
+
+Do these in order. The dates are the plan, not a suggestion.
+
+| Step | Date | Action | Evidence |
+| --- | --- | --- | --- |
+| 1 | 2026-12-12 | Register on Devpost. Request the $25 Twilio promo before the Dec 23 to Jan 4 freeze. | Registration email, promo reference |
+| 2 | 2026-12-12 | Public GitHub repo with MIT `LICENSE`, `.env.example`, PRD, README. | Repo URL, About panel |
+| 3 | 2027-01-08 | Hard gate: 10 consecutive clean calls, p95 under target, no unrecovered crash. If fail, freeze features. | Test log |
+| 4 | 2027-01-12 to 2027-01-18 | Record the video, three takes per beat, pick the cleanest. | Raw files, final MP4 |
+| 5 | 2027-01-18 | Final repo pass: no secrets, license visible, README has real URL, number, PIN policy. | `gitleaks`, About screenshot |
+| 6 | 2027-01-19 | Create the Devpost draft, fill every field, upload the video, submit. | Devpost confirmation |
+| 7 | 2027-01-19 to 2027-01-22 | Buffer for fixes. Do not change the app URL or number unless broken. | Change log |
+| 8 | 2027-01-24 | Top up $20 real Twilio balance. Verify the number and the browser callback from an external device. | Billing screenshot, call SID |
+| 9 | 2027-01-25 17:00 PT | Hard deadline. If any edit is still open, submit by 2027-01-24 noon PT. | Timestamped confirmation |
+| 10 | 2027-02-03 | Pre-judging readiness pass from `docs/OPERATIONS.md` section 9. | Checklist |
+| 11 | 2027-02-04 to 2027-02-16 | Monitor daily: health, balance, errors, p95, DB size, outbound counters. | Daily log |
+| 12 | 2027-02-17 or later | Earliest shutdown. Keep the number and app live through Feb 16. | Calendar |
+
+### 5.1 Why submit on Jan 19
+
+- Devpost uploads can fail under load on the final day.
+- A submitted project can usually be edited until the deadline; an unsubmitted
+  draft cannot be judged.
+- The Jan 19 to Jan 25 buffer is for real defects, not polish.
+- The Jan 24 top-up is separate from submission. Do not wait until Jan 25.
+
+### 5.2 What to freeze after submission
+
+- App URL and PSTN number. A changed number invalidates the judge instructions.
+- Judge PIN, unless it leaks. If it leaks, rotate and update the testing
+  instructions immediately.
+- Repo URL. Do not rename the repository.
+- Video URL. Do not replace the video with a different cut after the deadline
+  unless the original is broken.
+
+---
+
+## 6. Final pass/fail checklist mapped to PRD section 13
+
+Mark every row pass or fail with evidence. Do not submit with an unexplained fail
+in a row that the Devpost description claims.
+
+| # | PRD acceptance criterion | How to verify | Evidence | Status |
+| --- | --- | --- | --- | --- |
+| 1 | 20 consecutive test calls with no unrecovered crashes (submission bar; 10 is the Jan 8 interim gate) | Run 20 calls across PSTN and browser, log each result | Call log with SIDs and outcomes | not yet run |
+| 2 | Measured p95 first-audio latency under 1,500 ms across 20 calls | Measure first audio, not just `totalTurnMs`; record the metric definition | Telemetry export and method note | not yet measured |
+| 3 | All 3 Call 5 endings reachable and clearly distinct | Seed high, middle, low; play each; export transcripts | Three transcripts and three clips | not yet verified |
+| 4 | Two concurrent browser sessions keep isolated graphs and callbacks | Two profiles, simultaneous calls, compare panels | Screenshot and node counts per session | not yet verified |
+| 5 | Barge-in yields within about 400 ms on 3 consecutive Call 4 tests | Stopwatch on raw audio, 3 takes | Three timings and clips | not yet measured |
+| 6 | Mid-call disconnect recovers without wiping SQLite session state | Drop the socket, reconnect, compare trust and nodes | Before and after panel screenshots, call SID | blocked: no drop trigger, resume line planned |
+| 7 | PSTN outbound callback rejects requests without `JUDGE_PIN`; rate limits enforced | Curl `mode:"pstn"` without PIN, wrong PIN, correct PIN; restart and retry; check `outbound_calls` | HTTP status matrix and persistence proof | implemented: PIN required for PSTN, SQLite caps; panel UI pending; `x-judge-mode` header needs review |
+| 8 | No audio files stored on disk; transcript export works | `find /data -type f`; download the full export; inspect | File listing and `.txt` sample | export works for the full session; purge script exists, schedule unverified |
+| 9 | Fresh `git clone` runs a first local call in under 60 seconds following README | New machine or clean directory, time the quickstart | Screen recording and timing | not yet verified |
+| 10 | No leaked secrets in `git log`; MIT license badge visible on GitHub About | `gitleaks`, repo About panel | Scan output and screenshot | scan planned, license present |
+
+### 6.1 Additional repo standards (PRD section 10)
+
+| # | Standard | Verify | Status |
+| --- | --- | --- | --- |
+| R1 | `LICENSE` is MIT and visible in the GitHub About panel | Open the repo in a logged-out window | present, panel not verified |
+| R2 | All materials are English: code, commits, UI, README, video, Devpost | Read the repo and watch the video | in progress |
+| R3 | README has a one-line pitch, live link, phone number, PIN policy, 45-second quickstart, architecture, real vs simulated, latency table, failure matrix, cost, privacy | Read it top to bottom | draft exists, real URLs are placeholders |
+| R4 | `.env.example` documents every variable and contains no secrets | Diff against `src/lib/config.ts` | present, fallback voice not documented |
+| R5 | No em dashes or en dashes in source, content, or docs | `grep -R` for the characters | verify before submit |
+| R6 | No audio recording enabled in Twilio | Console recording settings and TwiML review | not yet verified |
+
+---
+
+## 7. Common rejection risks
+
+| Risk | Why it rejects or hurts | Prevention | Owner |
+| --- | --- | --- | --- |
+| Missing MIT license, or not visible in About | Stage 1 pass/fail gate | `LICENSE` at root, GitHub detects MIT, check logged-out About | Repo lead |
+| Missing or dead PSTN number | Rules require a live number; judges cannot test the phone path | Provision early, top up by Jan 24, test from two carriers | Telephony lead |
+| Private repository or broken link | Judges cannot inspect the code | Public repo, logged-out check, link from Devpost | Repo lead |
+| Non-English materials | Rules and PRD require English | Review commits, UI, README, video captions, Devpost | Owner |
+| Secrets in the repo | Disqualification and account risk | `gitleaks`, `.env.example` only, rotate if found | Security lead |
+| Video over 2:50, private, or unlisted | PRD requires a public 2:50 video; judges may not watch | Trim to 2:46, upload Public, test logged out | Video lead |
+| Video shows simulation as a live call | Credibility and rubric failure | Live takes only; label simulation if shown | Video lead |
+| No live call in the video | The core rubric item is a live voice call | Cold open on a ringing phone; keep the pre-roll | Video lead |
+| Missing PIN or testing instructions | Judges cannot use the callback | Paste section 2, keep the PIN out of the repo | Owner |
+| App down during judging | Judges score what they can reach | Daily checks, backups, frozen deploys | Ops lead |
+| Wrong track | Entry is judged in the wrong category | Select Track 2 explicitly | Owner |
+| Claims not reproducible | p95, 20 calls, failover, endings | Measure, label the metric, disclose gaps | Owner |
+| Music or unlicensed assets | Copyright complaint | No music, CC0 ringback only, licensed voice | Video lead |
+| Celebrity voice clone | Platform and legal risk | Use a licensed ElevenLabs voice, not a celebrity | Voice lead |
+| Number changed after submission | Instructions go stale | Freeze the number, update only if broken | Telephony lead |
+| Judge PIN in the public README | Toll fraud and leaked access | PIN only in Devpost testing instructions | Owner |
+| 30-day retention claimed but schedule unverified | Privacy misrepresentation | Verify the scheduled purge, or state the real retention and that memory notes are kept | App lead |
+| Transcript endpoint error or truncation | Judge sees an error or a partial file | Test the full export before submit | App lead |
+| Health endpoint claimed but absent | Ops claim is false | Ship W1-4 or remove the claim | App lead |
+| No English captions on the video | Accessibility and comprehension | Upload a subtitle track | Video lead |
+
+---
+
+## 8. Submission-day runbook
+
+### 8.1 Two hours before
+
+- [ ] Open the app logged out. Press Pick Up. Confirm a live call.
+- [ ] Call the PSTN number from a phone that is not on the project Wi-Fi.
+- [ ] Trigger the browser callback with the PIN.
+- [ ] Confirm the video URL plays logged out, unmuted, and under 2:50.
+- [ ] Confirm the repo is public, MIT is detected, and the README links work.
+- [ ] Confirm the Devpost form has every field from section 1.
+- [ ] Confirm the PIN in the form matches the deployed `JUDGE_PIN`.
+- [ ] Confirm the number in the form matches `TWILIO_PHONE_NUMBER`.
+- [ ] Check Twilio balance and the $15 trigger.
+- [ ] Close every tab that shows a secret.
+
+### 8.2 Submit
+
+1. Save the draft.
+2. Preview the public page as a logged-out user.
+3. Submit.
+4. Capture the confirmation email and the submission timestamp.
+5. Open the submitted page in a private window and verify the video, links, and
+   testing instructions.
+6. Do not edit anything for 30 minutes unless a field is wrong.
+
+### 8.3 After submit
+
+- [ ] Record the submission time and a screenshot in `<evidence-folder>`.
+- [ ] Keep the app and number live through 2027-02-16.
+- [ ] Monitor daily using `docs/OPERATIONS.md` section 2.
+- [ ] Respond to Devpost messages and judge emails within 24 hours.
+- [ ] If a SEV1 happens, fix it and post a short note only if the judge-facing
+      instructions need to change.
+- [ ] Do not rename the repo, rotate the PIN, or change the number without
+      updating the submission.
+
+---
+
+## 9. Post-judging shutdown
+
+Do not do this before 2027-02-17.
+
+1. Export the SQLite database and `metrics.jsonl`.
+2. Export the final transcripts used in the demo.
+3. Revoke the Twilio API key and auth token.
+4. Release the number only after results are posted and any follow-up is done.
+5. Stop the paid instance.
+6. Archive the repo tag `v1.0-submission`.
+7. Write a short retro in `docs/` if the project continues.
+
+---
+
+## 10. Open items that block submission
+
+These must be closed or disclosed in the Devpost description before 2027-01-25.
+
+| Item | Blocks | Close by | Owner |
+| --- | --- | --- | --- |
+| Live Twilio number and deployed URL | Everything | 2027-01-08 | Telephony / deploy |
+| Real call verified end to end | The core rubric claim | 2027-01-08 | App lead |
+| Browser callback verified | Call 2 and the demo | 2027-01-08 | App lead |
+| 20-call stability run | Acceptance criterion 1 | 2027-01-18 | QA lead |
+| Measured first-audio p95 | Acceptance criterion 2 and the latency claim | 2027-01-18 | App lead |
+| Three endings verified | Acceptance criterion 3 and the split screen | 2027-01-18 | Narrative lead |
+| Two-session isolation proof | Acceptance criterion 4 | 2027-01-18 | QA lead |
+| Barge-in timing | Acceptance criterion 5 and the demo caption | 2027-01-18 | QA lead |
+| Reconnect recovery | Acceptance criterion 6 and demo Beat 5 | 2027-01-18, or disclose | App lead |
+| PSTN outbound with PIN and persistent limits | Acceptance criterion 7 | 2027-01-18: verify without PIN, with PIN, after restart | App lead |
+| Browser token destination allowlist | Security claim and toll-fraud risk | 2027-01-18, or disclose | Security lead |
+| 30-day purge schedule | Privacy claim | 2027-01-18: run dry run, real purge, verify schedule | App lead |
+| Full transcript export | Judge export claim | 2027-01-18, verify full session | App lead |
+| Secret scan | Repo standard | 2027-01-18 | Security lead |
+| Video recorded and public | Submission field | 2027-01-19 | Video lead |
+| Devpost fields and PIN | Submission | 2027-01-19 | Owner |
+| $20 top-up and external test | Judging continuity | 2027-01-24 | Telephony lead |
+
+A disclosure is acceptable. A false claim is not.

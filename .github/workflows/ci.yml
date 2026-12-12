@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: typecheck, test, build
+    runs-on: ubuntu-latest
+    env:
+      # No provider credentials in CI. The app must be fully demonstrable in
+      # simulation mode (decision D6).
+      SIMULATION_MODE: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_PATH: ${{ runner.temp }}/off-by-one-ci.db
+      METRICS_PATH: ${{ runner.temp }}/metrics-ci.jsonl
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  scripts:
+    name: script syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: node --check on supervisor and healthcheck scripts
+        run: |
+          for file in scripts/*.mjs; do
+            echo "checking $file"
+            node --check "$file"
+          done

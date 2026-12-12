@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <rect width="960" height="380" fill="#111417"/>
+  <path d="M -20,25 C 160,7 310,43 480,14.2 C 650,-0.2 810,41.2 980,19" fill="none" stroke="#EFECE6" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M -20,57 C 160,29 310,85 480,40.2 C 650,17.8 810,82.2 980,51" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,89 C 160,51 310,127 480,66.2 C 650,35.8 810,123.2 980,83" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,121 C 160,103 310,139 480,110.2 C 650,95.8 810,137.2 980,115" fill="none" stroke="#EFECE6" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M -20,153 C 160,125 310,181 480,136.2 C 650,113.8 810,178.2 980,147" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,185 C 160,147 310,223 480,162.2 C 650,131.8 810,219.2 980,179" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,217 C 160,199 310,235 480,206.2 C 650,191.8 810,233.2 980,211" fill="none" stroke="#EFECE6" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M -20,249 C 160,221 310,277 480,232.2 C 650,209.8 810,274.2 980,243" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,281 C 160,243 310,319 480,258.2 C 650,227.8 810,315.2 980,275" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M -20,313 C 160,295 310,331 480,302.2 C 650,287.8 810,329.2 980,307" fill="none" stroke="#EFECE6" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M -20,345 C 160,317 310,373 480,328.2 C 650,305.8 810,370.2 980,339" fill="none" stroke="#EFECE6" stroke-opacity="0.065" stroke-width="1"/>
+  <g stroke="#C85A32" stroke-opacity="0.45" stroke-width="1">
+    <line x1="234" y1="140" x2="246" y2="140"/><line x1="240" y1="134" x2="240" y2="146"/>
+    <line x1="714" y1="230" x2="726" y2="230"/><line x1="720" y1="224" x2="720" y2="236"/>
+  </g>
+</svg>

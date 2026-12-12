@@ -1,0 +1,60 @@
+/* Off by One: Swiss Editorial Brand Design Tokens (Zero Capsules, WCAG 2.2 AA) */
+:root {
+  /* Core Brand Palette */
+  --obo-obsidian: #111417;
+  --obo-obsidian-surface: #191E23;
+  --obo-paper: #EFECE6;
+  --obo-white: #FFFFFF;
+  --obo-slate: #55616D;
+  --obo-slate-light: #9BA5AF;
+  --obo-terracotta: #C85A32;
+  --obo-terracotta-aa: #B24822;
+  --obo-arch-grey: #D6D1C7;
+  --obo-hairline-dark: #262C33;
+  --obo-hairline-light: rgba(17, 20, 23, 0.18);
+
+  /* Typography */
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-serif: "Instrument Serif", "Newsreader", Georgia, serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Sharp Architectural Geometry (Zero Capsules) */
+  --radius-none: 0px;
+  --radius-sharp: 2px;
+  --radius-control: 4px;
+}
+
+/* Interactive +-1 Off-by-One Micro-Motion (160ms Swiss easing) */
+.obo-right-arc,
+.obo-signal-dot {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms ease;
+}
+
+.obo-lockup-interactive:hover .obo-right-arc,
+.obo-mark-interactive:hover .obo-right-arc {
+  transform: translateY(8px);
+}
+
+.obo-lockup-interactive:hover .obo-signal-dot,
+.obo-mark-interactive:hover .obo-signal-dot {
+  transform: translate(-6px, 6px);
+}
+
+@keyframes obo-landline-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.obo-mark-ringing .obo-signal-dot {
+  animation: obo-landline-pulse 1.4s steps(2, start) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .obo-right-arc,
+  .obo-signal-dot {
+    transition: none !important;
+  }
+  .obo-mark-ringing .obo-signal-dot {
+    animation: none !important;
+  }
+}
