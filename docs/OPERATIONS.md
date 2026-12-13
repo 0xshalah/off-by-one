@@ -340,13 +340,18 @@ fires, or the LLM provider reports unusual volume.
 **Mitigate, in this order:**
 
 1. Set `TTS_PROVIDER=Google` to stop ElevenLabs spend on new calls.
-2. Set a new random `JUDGE_PIN`. Do not set it to empty; empty means open.
-3. Rotate the Twilio auth token and API key. This breaks token minting and the
+2. Set a new random `JUDGE_PIN` and `JUDGE_ACCESS_KEY`. Do not leave the
+   access key empty unless the PIN fallback is intentional; empty does not mean
+   open access.
+3. Rotate `SESSION_COOKIE_SECRET` to invalidate every issued browser and judge
+   cookie, then redeploy. Live calls keep their relay session; new session reads
+   need a fresh cookie.
+4. Rotate the Twilio auth token and API key. This breaks token minting and the
    callback REST call, so no new paid legs start. Existing calls may finish.
-4. Restrict geo permissions to US and CA only.
-5. If the abuse continues, disable the number webhook and keep the browser app
+5. Restrict geo permissions to US and CA only.
+6. If the abuse continues, disable the number webhook and keep the browser app
    offline until the leak is understood.
-6. Check the LLM keys for parallel abuse and set hard spend caps at the provider.
+7. Check the LLM keys for parallel abuse and set hard spend caps at the provider.
 
 **Verify:** no new calls for 15 minutes, the balance stops falling, and the token
 route returns 501 or 500 until the new secrets are deployed.
@@ -510,7 +515,7 @@ chmod 600 /data/off-by-one.db
 node -e "const D=require('better-sqlite3'); const d=new D('/data/off-by-one.db',{readonly:true}); console.log(d.pragma('integrity_check')); console.log(d.prepare('SELECT count(*) AS n FROM sessions').get(), d.prepare('SELECT count(*) AS n FROM turns').get());"
 ```
 
-7. Open `/call`, place one test call, and open `/judge` to confirm a known session loads.
+7. Open `/call`, place one test call, and open `/judge` to confirm a known session loads. A browser session loads with its own cookie. A PSTN session needs `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` first, or `/api/judge/session` returns 403.
 8. Re-enable the number webhook.
 9. Record the restore time, the backup stamp, and any lost turns in the incident
    log.
@@ -832,6 +837,12 @@ Run this on 2027-02-03, the day before judging opens.
 - [ ] Browser call and browser callback tested from an external network.
 - [ ] `JUDGE_PIN` set, documented in the Devpost testing instructions, and not in
       the public repo.
+- [ ] `JUDGE_ACCESS_KEY` set for PSTN inspection, or the `JUDGE_PIN` fallback is
+      intentional and documented.
+- [ ] `SESSION_COOKIE_SECRET` is a long random value, not the development
+      fallback. Old cookies fail after rotation.
+- [ ] Access checks hold: missing session cookie returns 401, a PSTN key without
+      judge unlock returns 403, and a burst returns 429 with `Retry-After`.
 - [ ] Balance above $15 with a card on file through 2027-02-17.
 - [ ] $15 usage trigger active and the alert email is monitored.
 - [ ] Geo permissions limited to US, CA, GB, AU, SG, ID.

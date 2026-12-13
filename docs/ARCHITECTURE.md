@@ -39,6 +39,17 @@ the PRD wins and this document is fixed.
   `endingBranch` and `endingDelivered` agree. Otherwise the dossier shows a
   projected or preview branch from `resolveEnding`, with evidence from real
   `memory_nodes` and no five-call history table.
+- **D16. Signed session cookie and PSTN judge access.** `POST /api/session/bootstrap`
+  issues an HMAC-SHA256 signed, HttpOnly `obo_session` cookie bound to
+  `client:web_<uuid>`. Browser session reads and writes require it. PSTN E.164 keys
+  return 403 unless a valid `obo_judge` cookie is present, set by
+  `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`) and
+  cleared by `POST /api/judge/lock`. This is not a login wall.
+- **D17. In-memory API rate limits.** `/api/twilio/token` 20/min,
+  `/api/simulate/turn` 30/min, `/api/session/reset` 10/min, and
+  `/api/judge/unlock` 5/min, keyed by IP and, when present, the signed session.
+  Breaches return 429 with `Retry-After`. The limiter is per Next process, resets
+  on restart, and is not shared with the relay.
 
 ## 2. Stack
 
@@ -72,10 +83,13 @@ src/
     api/session/live/route.ts  GET  /api/session/live
     api/session/summary/route.ts GET /api/session/summary
     api/session/dossier/route.ts GET /api/session/dossier
+    api/session/bootstrap/route.ts POST /api/session/bootstrap
     api/twilio/token/route.ts  GET  /api/twilio/token
     api/twilio/pstn/route.ts   GET  /api/twilio/pstn
     api/judge/session/route.ts GET  /api/judge/session
     api/judge/seed/route.ts    POST /api/judge/seed
+    api/judge/unlock/route.ts  POST /api/judge/unlock
+    api/judge/lock/route.ts    POST /api/judge/lock
     api/judge/callback/route.ts POST /api/judge/callback
   components/                  landing, call, ending, pstn, docs, dashboard
     call/                      /call controller, stage, transcript
@@ -94,6 +108,9 @@ src/
     telemetry.ts               p50/p95 window + JSONL
     dashboard-adapter.ts       payload -> dashboard view models
     session-key.ts             browser session key helpers
+    session-cookie.ts          HMAC-signed obo_session cookie issue/verify
+    auth-guard.ts              route guard for session and PSTN access
+    api-rate-limit.ts          in-memory sliding-window limiter
     ending-view.ts             pure ending dossier mapper
   server/
     relay.ts                   WebSocket bridge
@@ -291,28 +308,44 @@ Standalone WebSocket server. Protocol:
   ringback `<Play>`, and `<ConversationRelay>` using the session's chapter
   config. Query `session` optional. Every `&` must be `&amp;`.
 - `POST /twiml/after`: returns fallback `<Connect>` with `ttsProvider="Google"`.
-- `GET /api/twilio/token`: mints a Voice grant for `client:web_<uuid>`.
-  Returns `501` with a JSON explanation when Twilio is not configured.
+- `GET /api/twilio/token`: mints a Voice grant for `client:web_<uuid>`. Requires
+  the `obo_session` cookie and is limited to 20/min. Returns `501` with a JSON
+  explanation when Twilio is not configured.
 - `GET /api/twilio/pstn`: reports `provisioned` with the E.164 number and display
   form, or `unprovisioned`. Never returns account credentials or `JUDGE_PIN`.
+- `POST /api/session/bootstrap`: issues or refreshes the signed HttpOnly
+  `obo_session` cookie bound to `client:web_<uuid>`. Public, no login.
 - `POST /api/session/reset`: body `{ sessionKey }`, wipes the session and
-  returns `{ ok: true, session }`.
+  returns `{ ok: true, session }`. Requires the matching `obo_session` cookie and
+  is limited to 10/min.
 - `GET /api/session/live?key=...`: read-only call snapshot with session, nodes,
   last 24 turns, last 24 events, `callState`, and runtime flags. Never creates a
-  session; an unknown key returns 404.
+  session; an unknown key returns 404. Requires `obo_session`.
 - `GET /api/session/summary?key=...`: read-only ending summary with session, all
   nodes, all turns, last 500 events, and `callState`. Never creates a session;
-  an unknown key returns 404.
+  an unknown key returns 404. Requires `obo_session`.
+- `GET /api/session/transcript?key=...`: plain text export of every turn in
+  chronological order. Requires `obo_session`; a PSTN key requires `obo_judge`.
 - `GET /api/session/dossier?key=...`: JSON attachment with the ending view,
   session, nodes, turns, events, and `callState`. A judge and developer artifact.
+  Requires `obo_session`.
 - `GET /api/judge/session?key=...`: returns `JudgeSessionPayload` with
   `session`, `nodes`, `turns`, `gates`, `events`, `latency`, `judgeMode`,
-  `runtime`, and `callState`.
-- `POST /api/judge/seed`: body `{ sessionKey, chapter, variant }`.
+  `runtime`, and `callState`. Requires `obo_session`; a PSTN key requires
+  `obo_judge`.
+- `POST /api/judge/seed`: body `{ sessionKey, chapter, variant }`. Requires the
+  matching `obo_session` cookie.
+- `POST /api/judge/unlock`: body `{ key }`. Validates `JUDGE_ACCESS_KEY`
+  (fallback `JUDGE_PIN`) with `timingSafeEqual`, sets `obo_judge`, and is
+  limited to 5/min.
+- `POST /api/judge/lock`: clears `obo_judge`.
 - `POST /api/judge/callback`: body `{ sessionKey }`; places a Twilio call to
   `client:web_<uuid>`. Requires `JUDGE_PIN` header when configured.
 
-All JSON routes validate input with `zod` and never leak secrets.
+All JSON routes validate input with `zod` and never leak secrets. Guarded routes
+return `401` for a missing or invalid session cookie, `403` for a key outside the
+binding or a PSTN key without judge unlock, and `429` with `Retry-After` when a
+sliding window is exceeded. See 4.16 and 4.17.
 
 ### 4.10 Dashboard module
 
@@ -349,7 +382,9 @@ All JSON routes validate input with `zod` and never leak secrets.
 
 Flow:
 
-1. `/call` calls `/api/twilio/token?identity=web_<uuid>`.
+1. `/call` calls `POST /api/session/bootstrap` for its `client:web_<uuid>` key and
+   receives the signed `obo_session` cookie. It then calls
+   `/api/twilio/token?identity=web_<uuid>` with that cookie.
 2. A configured Twilio environment returns a token; the controller creates a
    `Device` and registers it.
 3. The relay accepts `setup` and `prompt`, persists turns, nodes, events, and
@@ -382,8 +417,9 @@ Flow:
 
 1. `/ending` resolves the session key from `?session=`, `?key=`, or
    localStorage. It does not create a key.
-2. It calls `/api/session/summary`, which is read-only and returns 404 for an
-   unknown session.
+2. It calls `/api/session/summary` with the `obo_session` cookie, which is
+   read-only and returns 404 for an unknown session. A PSTN key needs
+   `obo_judge` and otherwise returns 403.
 3. `buildEndingView` marks the branch delivered only when `endingBranch` and
    `endingDelivered` agree. Otherwise it projects from
    `resolveEnding(trust, factCount)` and labels the state `PROJECTED` or
@@ -432,6 +468,49 @@ There is no five-call history table. `sessions` is one row per session key, and
   approximate), a manual 30-day turns and events purge with memory nodes
   retained, the real 20 outbound callbacks per day cap, and the known gaps.
 
+### 4.15 Session access modules
+
+Behavioral contract. Exact export names are set by the implementation.
+
+- `src/lib/session-cookie.ts` owns the cookie format and crypto. It signs a
+  `client:web_<uuid>` key with HMAC-SHA256 using `SESSION_COOKIE_SECRET`, produces
+  the `Set-Cookie` value for `obo_session`, and verifies an inbound cookie,
+  returning the bound key or null. It also produces and clears `obo_judge`.
+- `src/lib/auth-guard.ts` is the route guard. It reads the cookie from the
+  request, resolves the requested key from the query or body, and returns one of:
+  allowed, `401` (cookie missing, invalid, or expired), `403` (key outside the
+  binding, or a PSTN E.164 key without `obo_judge`).
+- `src/lib/api-rate-limit.ts` is the sliding-window limiter. It is keyed by IP
+  and, when present, the signed session, holds counters in process memory, and
+  returns the `retryAfterSeconds` value the route puts in the 429 body and
+  `Retry-After` header.
+- The cookie secret has a development fallback. Production must set
+  `SESSION_COOKIE_SECRET` to a long random value. Rotating it invalidates every
+  cookie.
+
+### 4.16 Access contract (401 / 403 / 429)
+
+| Status | Condition | Response |
+| --- | --- | --- |
+| 401 | Session cookie missing, invalid, or expired on a guarded route | JSON error, no session data |
+| 403 | Requested key is outside the cookie binding; PSTN E.164 key without `obo_judge`; wrong unlock key | JSON error, no session data |
+| 429 | Sliding-window limit exceeded | `{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` plus `Retry-After` |
+
+Guarded routes: `/api/session/live`, `/summary`, `/dossier`, `/transcript`,
+`/reset`, `/api/simulate/turn`, `/api/twilio/token`, `/api/judge/session`, and
+`/api/judge/seed`. `/api/session/bootstrap` is public and issues the cookie.
+`/api/judge/unlock` and `/api/judge/lock` are the judge cookie pair.
+
+### 4.17 Cookie contract
+
+| Cookie | Bound to | Flags | Set by | Cleared by |
+| --- | --- | --- | --- | --- |
+| `obo_session` | `client:web_<uuid>` | HttpOnly, SameSite=Lax, Path=/, Secure over HTTPS, HMAC-SHA256 | `POST /api/session/bootstrap` | Expiry, bootstrap, or secret rotation |
+| `obo_judge` | Judge unlock | HttpOnly, SameSite=Lax, Path=/, Secure over HTTPS | `POST /api/judge/unlock` | `POST /api/judge/lock` or expiry |
+
+Neither cookie is readable by page scripts. `obo_session` does not grant access to
+another browser key, and neither cookie grants Twilio credentials.
+
 ## 5. Design system rules
 
 - Obsidian `#111417`, paper `#EFECE6`, terracotta `#C85A32`, AA terracotta
@@ -457,6 +536,9 @@ See `.env.example`. `SIMULATION_MODE=1` makes every provider optional.
   `/about` and `/?judge=1` return permanent redirects.
 - `/api/session/live` and `/api/session/summary` return 404 for an unknown key
   and never create a session.
+- `/api/session/live` and `/api/session/reset` return 401 without `obo_session`,
+  403 for a mismatched key or a PSTN key without `obo_judge`, and 429 with
+  `Retry-After` when a limit is exceeded.
 - With `SIMULATION_MODE=1`, `POST /twiml/voice` returns valid XML, reset and
   judge seed endpoints work, and the relay answers a scripted prompt.
 - No secrets in the repo; `.env.example` documents every variable.

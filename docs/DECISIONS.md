@@ -167,13 +167,17 @@ simplifies Fly and Railway.
 
 ---
 
-## D10 - Rate limits are persisted, not in-memory
+## D10 - Outbound callback rate limits are persisted, not in-memory
 
 **Decision.** Outbound callback limits are stored in SQLite and survive process
 restarts. The limits are 1 per session per minute in Judge Mode, 1 per hour for
 public browser callbacks, 1 per PSTN number per hour, and 20 outbound callbacks
 per day globally across browser and PSTN. The PRD's global 50 calls per day cap
 is planned and is not implemented in the current code.
+
+This decision covers the callback ledger only. The API request limiter added in
+D17 is in-memory by design; it is a different control with different
+consequences.
 
 **Context.** The v0.1 callback route used a `Map` in process memory. A restart
 or a second process resets the toll-fraud guard.
@@ -297,6 +301,87 @@ the panel payload.
 - The dossier APIs are read-only: `/api/session/summary` and `/api/session/dossier` never create a session.
 - D5 still holds: the public product transcript export is `.txt`. The JSON dossier is a labeled judge and developer artifact, not the advertised transcript export.
 - The dossier offers a reset that sends a JSON body with the session key and returns to Call 01.
+
+---
+
+## D16 - Signed session cookie for browser keys; judge unlock for PSTN keys
+
+**Decision.** Browser session access is bound to a signed HttpOnly cookie.
+
+- `POST /api/session/bootstrap` issues `obo_session`, an HMAC-SHA256 signed cookie
+  tied to `client:web_<uuid>`. The secret is `SESSION_COOKIE_SECRET`.
+- Browser session reads and writes require that cookie: `/api/session/live`,
+  `/summary`, `/dossier`, `/transcript`, `/reset`, `/api/simulate/turn`,
+  `/api/twilio/token`, `/api/judge/session`, and `/api/judge/seed`.
+- PSTN E.164 keys (`+1...`, `+62...`) return `403` unless a valid `obo_judge`
+  cookie is present.
+- `POST /api/judge/unlock` takes `{key}`, validates `JUDGE_ACCESS_KEY` (fallback
+  `JUDGE_PIN`) with `timingSafeEqual`, and sets `obo_judge`.
+  `POST /api/judge/lock` clears it.
+- There is no login wall. A browser gets a cookie automatically and the product
+  never asks for an account.
+
+**Context.** Session keys were bearer secrets. Anyone who saw a key in a log, a
+screenshot, or a shared URL could read or reset that session. PSTN keys are worse:
+they are the caller's E.164 number, so a leaked key is also personal data.
+
+**Rationale.** An HMAC cookie binds the browser that requested a key to the browser
+that presents it, without adding accounts, passwords, or a user table. It closes
+the casual key-copy path and gives the server a cheap authenticity check. PSTN
+sessions are operator data rather than the caller's own browser session, so they
+need a separate judge gate instead of a browser binding.
+
+**Consequences.**
+- `SESSION_COOKIE_SECRET` is required in production. The development fallback is
+  insecure and must never be deployed.
+- Rotating the secret invalidates every issued cookie. That is the incident lever,
+  and it signs out every browser.
+- Cookies are stateless, so there is no per-session revocation list.
+- The judge cookie is not an account. It unlocks PSTN inspection, not the callback
+  endpoint, which keeps its own PIN check.
+- The signed cookie is not a login wall and must not be described as one. It also
+  does not stop a caller from bootstrapping many browser keys; D17 covers the
+  request-rate side.
+
+---
+
+## D17 - Sliding-window API rate limits, in-memory per Next process
+
+**Decision.** Four API routes use a sliding-window limiter keyed by IP and, when
+the request carries one, the signed session:
+
+| Route | Limit |
+| --- | --- |
+| `/api/twilio/token` | 20 per minute |
+| `/api/simulate/turn` | 30 per minute |
+| `/api/session/reset` | 10 per minute |
+| `/api/judge/unlock` | 5 per minute |
+
+A breach returns HTTP `429` with JSON
+`{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` and a `Retry-After`
+header. The limiter lives in process memory in the Next.js server. It resets on
+restart and is not shared with the relay process.
+
+**Context.** The token, simulate, reset, and unlock routes were cheap to script.
+The callback routes already had durable SQLite limits (D10), but those counters
+exist to stop toll fraud on outbound calls, not to absorb a request flood.
+
+**Rationale.** A small in-memory window is enough for the hackathon window: it
+adds no write to every request, no schema change, and no new dependency, and it
+stops the obvious burst. The callback ledger stays durable because a restart must
+not reset a spend guard; a request burst after a restart is less costly.
+
+**Consequences.**
+- Do not describe the API limiter as durable or global. A restart clears it, and a
+  multi-instance deployment would count per instance.
+- The relay has no view of these counters, and the limiter does not cover
+  WebSocket connections.
+- A caller can still bootstrap many sessions; the limits are per IP plus session,
+  not a hard identity cap.
+- Migrate the counters to SQLite or the reverse proxy if the deployment scales
+  beyond one process or if restarts become frequent.
+- Tests should assert the `429` status, the JSON shape, and the `Retry-After`
+  header, not just that a request eventually fails.
 
 ---
 

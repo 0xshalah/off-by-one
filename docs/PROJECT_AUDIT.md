@@ -264,6 +264,54 @@ live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN outbound callback panel
 - This note does not close G1-G5. Live Twilio, Gemini, and ElevenLabs
   verification remains open.
 
+## 6.4 Security and access layer (P1, 2026-12-13)
+
+The P1 access layer is implemented in the working tree. Code is not shipped in
+this document; the modules and routes below are the contract.
+
+Closed findings:
+
+- **Unauthenticated browser session read and reset.** `/api/session/live`,
+  `/summary`, `/dossier`, `/transcript`, `/reset`, `/api/simulate/turn`,
+  `/api/twilio/token`, `/api/judge/session`, and `/api/judge/seed` now require a
+  signed HttpOnly `obo_session` cookie bound to the requested
+  `client:web_<uuid>` key. A missing or invalid cookie returns 401; a key outside
+  the cookie binding returns 403. Implemented in `src/lib/session-cookie.ts`,
+  `src/lib/auth-guard.ts`, and `src/app/api/session/bootstrap/route.ts`.
+- **PSTN E.164 key as a bearer secret.** `/api/session/live?key=+1...` and the
+  other session routes return 403 without a valid `obo_judge` cookie. A judge
+  obtains it through `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (fallback
+  `JUDGE_PIN`, timing-safe compare) and clears it with
+  `POST /api/judge/lock`. Implemented in `src/app/api/judge/unlock/route.ts` and
+  `src/app/api/judge/lock/route.ts`.
+- **Unauthenticated simulate writes and token minting.** Both routes now require
+  the signed session cookie. `/api/simulate/turn` and `/api/twilio/token` also
+  have sliding-window limits.
+- **Burst abuse of four API routes.** `/api/twilio/token` 20/min,
+  `/api/simulate/turn` 30/min, `/api/session/reset` 10/min, and
+  `/api/judge/unlock` 5/min return 429 with
+  `{error:"RATE_LIMITED", retryAfterSeconds}` and `Retry-After`. Implemented in
+  `src/lib/api-rate-limit.ts`.
+
+Residual risks kept open:
+
+- The API limiter is in-memory per Next process. It resets on restart and is not
+  shared with the relay. It is not a durable or global cap.
+- `/twiml/voice` still does not restrict a browser-originated `To` number, so the
+  toll-fraud path in T1/S9 remains open even though token minting now needs a
+  cookie. This is the top security gap.
+- Twilio `X-Twilio-Signature` validation is still absent on the webhooks.
+- `SESSION_COOKIE_SECRET` has an insecure development fallback. Production must
+  set a long random value.
+- The signed cookie is not a login wall and is not an account system. It binds a
+  browser to one key; it does not stop a caller from bootstrapping many sessions.
+- Cookie values are stateless; there is no per-session revocation list. Rotating
+  the secret invalidates every cookie.
+- No live browser or PSTN test has been recorded for the new layer yet. The
+  statuses above are code and contract status, not live evidence.
+
+---
+
 ## 7. Definition of done
 
 - [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/call`, `/ending`, `/docs`, and `/judge`; `/about` and `/?judge=1` return permanent redirects.
@@ -278,4 +326,5 @@ live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN outbound callback panel
 - [ ] PWA manifest has `start_url` and `scope`.
 - [ ] Fonts are bundled and the build passes offline.
 - [ ] `docs/PRD.md`, `docs/DECISIONS.md`, and the shipped code agree on routes, pacing, export format, ending dossier policy, and the `flags_json` deviation.
+- [ ] Session reads and resets require the signed cookie; PSTN keys return 403 without judge unlock; a burst returns 429 with `Retry-After`.
 - [ ] No em or en dashes in source, content, or docs.

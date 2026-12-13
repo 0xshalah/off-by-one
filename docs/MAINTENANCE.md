@@ -278,9 +278,10 @@ npx tsx -e "import {openDatabase} from './src/lib/db'; import {integrityCheck,da
 ```
 
 Expected: `integrity: ok`, plausible row counts, and no new `-wal` until the app
-writes. Then open `/call`, place one test call, and load the same session in
-`/judge` to confirm. Re-enable the number webhook. Record the restore time, the
-backup stamp, and any lost turns in the incident log.
+writes. Then open `/call`, place one test call, and load the same browser session
+in `/judge` to confirm. A PSTN session needs `/api/judge/unlock` first, or the
+session read returns 403. Re-enable the number webhook. Record the restore time,
+the backup stamp, and any lost turns in the incident log.
 
 `integrityCheck` returns `{ ok, result }`. `databaseStats` returns
 `sessions`, `turns`, `nodes`, `events`, `outboundCalls` and logical `bytes`

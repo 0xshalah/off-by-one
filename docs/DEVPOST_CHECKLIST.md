@@ -115,6 +115,14 @@ Judge controls:
 - "Export JSON" downloads the dashboard session artifact. The ending dossier
   offers the canonical `.txt` transcript.
 
+Session access:
+- A browser gets a signed session cookie automatically. There is no login and no
+  account. If a session read returns 401, reload /call and try again.
+- A PSTN session is not readable with a browser cookie. Unlock it with
+  POST /api/judge/unlock and the judge key <judge-key>; without that, the session
+  read returns 403.
+- API bursts return 429 with a Retry-After header. Wait and retry.
+
 Known limits at submission:
 - The dashboard "Export JSON" is a judge artifact. The ending dossier's
   "Download transcript (.txt)" is the canonical text export; it never includes
@@ -215,6 +223,7 @@ credibility and matches `README.md`.
 | --- | --- | --- |
 | Five-call arc, gates, trust, endings | Yes, deterministic server code | - |
 | Memory graph and session isolation | Yes, SQLite with WAL | - |
+| Session access | Signed HttpOnly `obo_session`, PSTN judge unlock, 401/403/429 contract | In-memory limiter resets on restart; no login wall |
 | Judge dashboard and reset | Yes | - |
 | Chapter seeding | `POST /api/judge/seed`; API only, no dashboard button | - |
 | Call stage | Real Twilio Voice SDK controller and `/api/session/live` polling | Text simulation fallback under `SIMULATION_MODE=1` or when Twilio is unconfigured |
@@ -304,6 +313,38 @@ in a row that the Devpost description claims.
 | R4 | `.env.example` documents every variable and contains no secrets | Diff against `src/lib/config.ts` | present, fallback voice not documented |
 | R5 | No em dashes or en dashes in source, content, or docs | `grep -R` for the characters | verify before submit |
 | R6 | No audio recording enabled in Twilio | Console recording settings and TwiML review | not yet verified |
+
+### 6.2 Security access test steps
+
+Run these against the deployed build and record the HTTP status and timestamp for
+each. Do not record a pass without the response headers.
+
+```bash
+BASE=https://<app-domain>
+KEY=client:web_<uuid>
+PSTN=%2B1XXXXXXXXXX
+```
+
+| # | Test | Command or step | Expected | Status |
+| --- | --- | --- | --- | --- |
+| A1 | Missing session cookie | `curl -i "$BASE/api/session/live?key=$KEY"` | `401`; no session JSON | not yet run |
+| A2 | PSTN key with a browser cookie | Save the `obo_session` cookie from `/call` (devtools Application tab) or from `POST /api/session/bootstrap` into `cookies.txt`, then `curl -i -b cookies.txt "$BASE/api/session/live?key=$PSTN"` | `403`; no PSTN data | not yet run |
+| A3 | Wrong judge key | `curl -i -X POST "$BASE/api/judge/unlock" -H "content-type: application/json" -d '{"key":"wrong"}'` | `403`; no `obo_judge` cookie | not yet run |
+| A4 | Valid judge unlock | Repeat A3 with the real `<judge-key>` and `-c judge.txt` | `200` and `Set-Cookie: obo_judge` with HttpOnly | not yet run |
+| A5 | PSTN read after unlock | `curl -i -b judge.txt "$BASE/api/session/live?key=$PSTN"` | `200` with the PSTN session payload | not yet run |
+| A6 | Lock clears access | `curl -i -b judge.txt -X POST "$BASE/api/judge/lock"`, then repeat A5 | `200` for lock; A5 returns `403` again | not yet run |
+| A7 | Burst returns 429 | Send 31 valid `/api/simulate/turn` requests in one minute with a browser cookie | The request after 30 returns `429`, `{error:"RATE_LIMITED", retryAfterSeconds}`, and `Retry-After` | not yet run |
+| A8 | Rate limit resets on restart | Hit A7, restart the Next process, repeat | Requests are accepted again; this documents the in-memory limitation | not yet run |
+
+Notes:
+
+- Encode `+` as `%2B` in a query string. An unencoded `+` is read as a space.
+- A browser cookie jar comes from `POST /api/session/bootstrap`, not from the
+  judge unlock. Keep the two jars separate so the test proves the PSTN gate.
+- The limiter is in-memory and per Next process. A restart clearing it is the
+  expected behavior, not a failed test.
+- If any status differs, fix the code or downgrade the Devpost wording. Do not
+  describe the layer as durable, global, or a login wall.
 
 ---
 
@@ -406,6 +447,7 @@ These must be closed or disclosed in the Devpost description before 2027-01-25.
 | Reconnect recovery | Acceptance criterion 6 and demo Beat 5 | 2027-01-18, or disclose | App lead |
 | PSTN outbound with PIN and persistent limits | Acceptance criterion 7 | 2027-01-18: verify without PIN, with PIN, after restart | App lead |
 | Browser token destination allowlist | Security claim and toll-fraud risk | 2027-01-18, or disclose | Security lead |
+| Security access layer verified | Access-control claim (401, 403, 429) | 2027-01-18: run 6.2 A1-A7 on the deployed build | App lead |
 | 30-day purge schedule | Privacy claim | 2027-01-18: run dry run, real purge, verify schedule | App lead |
 | Full transcript export | Judge export claim | 2027-01-18, verify full session | App lead |
 | Secret scan | Repo standard | 2027-01-18 | Security lead |

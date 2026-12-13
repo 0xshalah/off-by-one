@@ -17,7 +17,7 @@ Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 | Ending dossier | `https://<your-domain>/ending?session=<session-key>` |
 | System docs | `https://<your-domain>/docs` |
 | PSTN number | `+1 <your-twilio-number>` - TODO: add live number |
-| Judge PIN | `JUDGE_PIN` - TODO: provide the PIN in the Devpost testing instructions |
+| Judge access key | `JUDGE_ACCESS_KEY` (falls back to `JUDGE_PIN`) - TODO: provide the key in the Devpost testing instructions |
 
 No credentials are committed to this repository. If a link above still contains a placeholder, the deployment is not final yet; run the app locally with the quickstart below.
 
@@ -37,6 +37,8 @@ npm run build        # production build check
 ```
 
 On Windows PowerShell, use `Copy-Item .env.example .env.local` instead of `cp`.
+
+Two variables are required outside local development: `SESSION_COOKIE_SECRET` signs the `obo_session` cookie and must be a long random value, because the development fallback is insecure; `JUDGE_ACCESS_KEY` gates PSTN session inspection and falls back to `JUDGE_PIN`. Browser users get a session cookie automatically, so there is no login wall in either mode.
 
 Run `npm run dev` and `npm run relay` side by side in two terminals; run `npm test` and `npm run build` in a third. Then open `http://localhost:3000/` for the landing, `http://localhost:3000/call` to start a call, and `http://localhost:3000/judge` for the dashboard. With the default `SIMULATION_MODE=1`, this works with no Twilio, LLM, or TTS account.
 
@@ -69,6 +71,7 @@ The state machine, SQLite memory graph, trust math, gates, endings, reset, and j
 | --- | --- | --- |
 | Five-call arc, gates, trust, endings | Yes - deterministic server code | - |
 | Memory graph and session isolation | Yes - SQLite with WAL | - |
+| Session access | Signed HttpOnly `obo_session` cookie, PSTN judge unlock, 401/403/429 contract | In-memory rate limiter resets on restart; no login wall |
 | Judge dashboard, chapter seeding, reset | Yes - reads and writes the local graph | - |
 | Call stage | Real Twilio Voice SDK controller and `/api/session/live` polling | Text simulation fallback under `SIMULATION_MODE=1` or when Twilio is unconfigured |
 | Browser voice call | Twilio Voice JS SDK when configured | Text simulation fallback when the voice leg is unavailable |
@@ -98,16 +101,32 @@ The core pages are integrated. `docs/PROJECT_AUDIT.md` tracks every open defect 
 | `/?judge=1` | GET | Permanent redirect (308) to `/judge` for old links. |
 | `/twiml/voice` | POST | Operator pre-roll, CC0 ringback, `<ConversationRelay>` handoff. |
 | `/twiml/after` | POST | Failover `<Connect>` with `ttsProvider="Google"`. |
-| `/api/twilio/token` | GET | Mints a Voice grant for `client:web_<uuid>`. Returns 501 without Twilio. |
-| `/api/session/reset` | POST | Wipes one session and returns the fresh record. |
-| `/api/session/transcript` | GET | Full plain text transcript for one session; 404 for unknown keys. |
-| `/api/session/live` | GET | Read-only call snapshot: session, nodes, last 24 turns, last 24 events, callState, runtime. Never creates a session; 404 for unknown keys. |
-| `/api/session/summary` | GET | Read-only ending summary: session, all nodes, all turns, last 500 events, callState. Never creates a session; 404 for unknown keys. |
-| `/api/session/dossier` | GET | JSON attachment for judges and developers: ending view, session, nodes, turns, events, callState. |
+| `/api/twilio/token` | GET | Mints a Voice grant for `client:web_<uuid>`. Requires the `obo_session` cookie. Returns 501 without Twilio. |
+| `/api/session/bootstrap` | POST | Issues or refreshes the signed, HttpOnly `obo_session` cookie bound to `client:web_<uuid>`. |
+| `/api/session/reset` | POST | Wipes one session and returns the fresh record. Requires a matching `obo_session` cookie. |
+| `/api/session/transcript` | GET | Full plain text transcript for one session; 404 for unknown keys. Requires the `obo_session` cookie. |
+| `/api/session/live` | GET | Read-only call snapshot: session, nodes, last 24 turns, last 24 events, callState, runtime. Never creates a session; 404 for unknown keys. Requires the `obo_session` cookie. |
+| `/api/session/summary` | GET | Read-only ending summary: session, all nodes, all turns, last 500 events, callState. Never creates a session; 404 for unknown keys. Requires the `obo_session` cookie. |
+| `/api/session/dossier` | GET | JSON attachment for judges and developers: ending view, session, nodes, turns, events, callState. Requires the `obo_session` cookie. |
 | `/api/twilio/pstn` | GET | PSTN line status: provisioned with number and display form, or unprovisioned. No secrets. |
-| `/api/judge/session` | GET | Session, nodes, turns, gates, events, latency, runtime, callState. |
-| `/api/judge/seed` | POST | Seeds chapter 1-5, including high/low trust variants. |
+| `/api/simulate/turn` | POST | Text simulation turn through the same state machine. Requires the `obo_session` cookie and is limited to 30/min. |
+| `/api/judge/session` | GET | Session, nodes, turns, gates, events, latency, runtime, callState. Requires the `obo_session` cookie, or `obo_judge` for a PSTN key. |
+| `/api/judge/seed` | POST | Seeds chapter 1-5, including high/low trust variants. Requires the `obo_session` cookie. |
+| `/api/judge/unlock` | POST | Body `{key}`. Validates `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`) and sets the HttpOnly `obo_judge` cookie. |
+| `/api/judge/lock` | POST | Clears the `obo_judge` cookie. |
 | `/api/judge/callback` | POST | Places the browser callback; PIN-gated for PSTN. |
+
+### Session access and rate limits
+
+There is no login wall. A browser session starts with `POST /api/session/bootstrap`, which issues a signed HttpOnly `obo_session` cookie bound to `client:web_<uuid>`. Browser session reads and writes require that cookie. PSTN E.164 keys (`+1...`, `+62...`) are rejected with 403 unless a valid `obo_judge` cookie is present, which a judge obtains at `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` and clears at `POST /api/judge/lock`.
+
+| Status | Meaning |
+| --- | --- |
+| 401 | The session cookie is missing, invalid, or expired. |
+| 403 | The requested key is not covered by the cookie, including any PSTN key without a valid `obo_judge` cookie. |
+| 429 | A sliding-window rate limit was hit. JSON `{error:"RATE_LIMITED", retryAfterSeconds}` plus `Retry-After`. |
+
+Limits are keyed by IP and, when the request carries one, the signed session: `/api/twilio/token` 20/min, `/api/simulate/turn` 30/min, `/api/session/reset` 10/min, `/api/judge/unlock` 5/min. The limiter is in-memory per Next process, so it resets on restart and is not shared with the relay. See `docs/SECURITY.md` and D16/D17 in `docs/DECISIONS.md`.
 
 ---
 
@@ -192,7 +211,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 - **No audio is stored.** Not on disk, not in object storage, not at the provider.
 - **Transcripts are eligible for 30-day deletion.** The purge script is manual and its schedule is not verified. Memory nodes are retained by default so the five-call arc remembers the caller.
 - **No third-party analytics or tracking pixels.**
-- **No accounts.** Browser sessions are isolated by a local UUID; PSTN sessions by E.164 number.
+- **No accounts.** Browser sessions are isolated by a local UUID and a signed HttpOnly cookie; PSTN sessions by E.164 number. PSTN session inspection requires the judge unlock cookie.
 - A short operator pre-roll discloses the AI experience and live transcript before Mira speaks.
 
 ---
@@ -207,7 +226,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 | Voice | Google Neural2 during development; ElevenLabs Flash v2.5 for the demo and judging window, auto-fallback to Google at 85 percent of quota |
 | LLM | Gemini 2.5 Flash, pennies per hundred calls, with hard provider spending caps |
 
-**Anti-fraud guards:** a Twilio Console Usage Trigger at **$15** sends a webhook alert and auto-throttles TTS to Google Neural2. Browser callbacks are limited to 1/session/minute in Judge Mode and 1/hour publicly. PSTN outbound is limited to 1/number/hour, with a hard cap of 20 outbound callbacks per day. Calls are capped at 6 minutes. There is no global 50 calls/day cap in the current code. PSTN outbound callback requires `JUDGE_PIN` and geo permissions limited to US, CA, GB, AU, SG, ID.
+**Anti-fraud guards:** a Twilio Console Usage Trigger at **$15** sends a webhook alert and auto-throttles TTS to Google Neural2. Browser callbacks are limited to 1/session/minute in Judge Mode and 1/hour publicly. PSTN outbound is limited to 1/number/hour, with a hard cap of 20 outbound callbacks per day. Calls are capped at 6 minutes. There is no global 50 calls/day cap in the current code. PSTN outbound callback requires `JUDGE_PIN` and geo permissions limited to US, CA, GB, AU, SG, ID. The token, simulate, reset, and judge unlock routes have in-memory per-IP plus session limits that return 429 and reset on restart.
 
 ---
 
@@ -224,7 +243,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 |-- docs/
 |   |-- PRD.md               canonical product requirements (v2.3)
 |   |-- ARCHITECTURE.md      module contracts
-|   |-- DECISIONS.md         decision log D1-D15 and open questions
+|   |-- DECISIONS.md         decision log D1-D17 and open questions
 |   `-- PROJECT_AUDIT.md     defects, priorities, definition of done
 |-- data/                    SQLite database and metrics.jsonl at runtime
 |-- off-by-one-brand-kit/    logo, icons, favicons, tokens, guidelines

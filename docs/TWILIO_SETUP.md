@@ -39,6 +39,9 @@ As of 2026-12-12:
 - The callback route supports a browser identity or a PSTN destination. Both
   reserve a row in `outbound_calls` before the Twilio REST call, so the limits
   survive a restart.
+- Viewing a PSTN session in `/judge` now requires `POST /api/judge/unlock` with
+  `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`). Browser sessions use their own signed
+  cookie and need no key. This does not change the number or the modal.
 
 ---
 
@@ -180,6 +183,8 @@ only.
 | `PUBLIC_BASE_URL` | `https://<app-domain>` | TwiML asset and action URLs | implemented |
 | `RELAY_WS_URL` | `wss://<app-domain>/ws` | Conversation Relay WebSocket URL | implemented |
 | `JUDGE_PIN` | `<judge-pin>` | PSTN and browser callback gate | implemented, timing-safe with a length caveat |
+| `JUDGE_ACCESS_KEY` | `<judge-key>` | `POST /api/judge/unlock` for PSTN inspection; falls back to `JUDGE_PIN` when empty | implemented |
+| `SESSION_COOKIE_SECRET` | long random value, 32 bytes or more | Signs the HttpOnly `obo_session` cookie | implemented, required in production |
 | `SIMULATION_MODE` | `0` in production | disables mock providers | implemented |
 
 Notes:
@@ -199,6 +204,12 @@ Notes:
 
 After changing any secret, redeploy or restart both the Next.js process and the
 relay so `loadConfig()` observes the new values.
+
+`SESSION_COOKIE_SECRET` is not a Twilio credential, but the deployment is not
+finished without it. Use a long random value and rotate it if it leaks; rotation
+invalidates every browser session cookie. `JUDGE_ACCESS_KEY` is the key a judge
+types to inspect a PSTN session. Keep it distinct from `JUDGE_PIN` if you can, so
+you can rotate the inspection key without breaking the callback PIN.
 
 ---
 
@@ -391,6 +402,8 @@ without helping the submission.
 authentication. It is shared with judges in the Devpost testing instructions, so
 treat it as semi-public. It must never be the only control on an international
 outbound path. Geo permissions and the 20 calls per day cap are the real limits.
+The separate `JUDGE_ACCESS_KEY` (or the same PIN as fallback) unlocks PSTN session
+inspection; it does not authorize an outbound call.
 
 ---
 
@@ -456,16 +469,17 @@ call SID is not evidence.
 
 | ID | Test | Steps | Expected | Status |
 | --- | --- | --- | --- | --- |
-| V1 | Inbound PSTN | Dial `<+1XXXXXXXXXX>` from a US or CA mobile phone. | Short pre-roll, CC0 ringback, Mira answers with the Call 1 opening line. Dashboard shows the caller E.164 as the session key. | blocked: number not provisioned |
+| V1 | Inbound PSTN | Dial `<+1XXXXXXXXXX>` from a US or CA mobile phone. Unlock PSTN inspection first with `POST /api/judge/unlock` and the judge key, then open `/judge?session=<E.164>`. | Short pre-roll, CC0 ringback, Mira answers with the Call 1 opening line. Dashboard shows the caller E.164 as the session key after unlock; before unlock the session read returns `403`. | blocked: number not provisioned |
 | V2 | Browser outgoing | Open `https://<app-domain>/call`, press Pick Up, allow microphone. Then open `https://<app-domain>/judge` for the dashboard. | Token mints, a real Twilio WebRTC call connects, Mira answers, and the dashboard updates chapter and trust. | blocked: no deployed app |
 | V3 | Browser incoming callback | In the Judge dashboard, enter `JUDGE_PIN`, press Trigger Callback. The dashboard sends the callback immediately; register the browser in `/call` for the same session first. | The browser rings, answering connects to the same `client:web_<uuid>` session, and Mira recalls the Call 1 name or detail. | blocked: depends on V2 |
 | V4 | PIN-gated PSTN callback | POST `/api/judge/callback` with `mode: "pstn"` and a destination. Test without a PIN, with a wrong PIN, then with the correct PIN. | `403 pin_not_configured` if `JUDGE_PIN` is unset, `401` for a wrong PIN, `200` with a call SID for the correct PIN, and `429` when a limit is hit. Restart and retry to prove the limits persist. | implemented, unverified live; no panel UI |
 | V5 | TTS failover | Force an ElevenLabs failure, or end the `<Connect>` with an error and let `/twiml/after` run. | The call continues with `ttsProvider="Google"`, the Neural2 fallback voice, and the same session state. | blocked: needs a live call |
 | V6 | 6 minute cap | Stay on a call past 5:15 and 6:00. | In-character warning at 5:15, sign-off at 6:00, clean end, `call_capped` event in the dashboard. | implemented, unverified live |
 | V7 | 8 second silence | Stay silent for 8 seconds, then another 8 seconds. | First silence gets an in-character nudge; the second ends the call warmly. No fourth nudge. | implemented, unverified live |
-| V8 | Session isolation | Two browsers with different UUIDs call at the same time. | Separate chapter, trust, nodes, turns, and callbacks. No shared memory. | implemented, needs live proof |
+| V8 | Session isolation | Two browsers with different UUIDs call at the same time. Each browser uses its own signed `obo_session` cookie. | Separate chapter, trust, nodes, turns, and callbacks. No shared memory. A PSTN session still needs the judge unlock cookie to view. | implemented, needs live proof |
 | V9 | 20 clean calls | Run 20 consecutive calls across both access paths. | No unrecovered crash, p95 under the target, all three endings reachable. | blocked |
 | V10 | PSTN status modal | Open `https://<app-domain>/call`, press `Call by Phone`. | The `#call-pstn` modal calls `GET /api/twilio/pstn`. `unprovisioned` shows no number and no QR; `provisioned` shows the real E.164 number and display form. | implemented; status depends on deployment config |
+| V11 | Judge unlock for PSTN inspection | Request a PSTN key in `/judge` before unlock; then `POST /api/judge/unlock` with the key; then `POST /api/judge/lock`. | `403` before unlock, `200` after, `403` again after lock. A wrong key returns `403`, and the unlock route is limited to 5/min. | implemented, needs live proof |
 
 ### V4 detail: what is actually built
 
@@ -512,6 +526,31 @@ phone call that dialed the number itself: that path uses the E.164 key.
 
 The modal is for inbound dial-in status. A PSTN outbound callback remains API-only; there is no dashboard field for it.
 
+### V11 detail: judge unlock for PSTN inspection
+
+A browser cannot read a PSTN E.164 session with its own `obo_session` cookie. The
+session routes return `403` until a judge unlocks inspection:
+
+```bash
+curl -i -X POST https://<app-domain>/api/judge/unlock \
+  -H "content-type: application/json" \
+  -d '{"key":"<judge-key>"}'
+```
+
+- A valid `JUDGE_ACCESS_KEY` (or `JUDGE_PIN` fallback) sets the HttpOnly
+  `obo_judge` cookie.
+- A wrong or missing key returns `403`. If neither variable is configured, the
+  route must refuse rather than open access.
+- The route is limited to 5 requests per minute; a burst returns `429` with
+  `Retry-After`.
+- `POST /api/judge/lock` clears the cookie. Read the PSTN session again to confirm
+  it returns `403`.
+- Unlocking PSTN inspection does not authorize the callback endpoint. The
+  callback still checks `JUDGE_PIN`.
+
+The `#call-pstn` modal still reports only inbound line status. It does not become
+a judge console, and it never shows a number that is not configured.
+
 Known gaps:
 
 - No Judge dashboard field for outbound PSTN callback mode. Use curl.
@@ -520,6 +559,11 @@ Known gaps:
 - No Twilio `X-Twilio-Signature` validation on the callback route or TwiML.
 - Browser-originated calls through the minted token are not restricted to the
   project number. See `docs/SECURITY.md` T1.
+- The API limiter is in-memory per Next process. It resets on restart and is not
+  shared with the relay; the 20/min token limit and the 5/min unlock limit are
+  speed bumps, not durable caps.
+- `SESSION_COOKIE_SECRET` has an insecure development fallback. Set a long random
+  value in production.
 
 ---
 
@@ -570,6 +614,12 @@ Debugger together.
 4. Check Console > Monitor > Usage for calls or messages you did not place.
 5. Review `git log -p` and the CI secret scan output.
 6. Record the incident in `docs/OPERATIONS.md` under the leaked key runbook.
+
+If `SESSION_COOKIE_SECRET`, `JUDGE_ACCESS_KEY`, or `JUDGE_PIN` leaks, rotate it,
+redeploy, and reissue the Devpost testing instructions where needed. Rotating the
+session secret invalidates every browser cookie; rotating the judge key does not
+by itself invalidate an existing `obo_judge` cookie, so rotate the session secret
+too if you need to force every judge cookie to fail.
 
 ### If the number is compromised or spammed
 
