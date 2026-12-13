@@ -11,8 +11,9 @@
  * - `mode` only becomes "active" after a call is accepted or connected.
  * - `mode` only becomes "ended" after the call disconnects (or an incoming
  *   call is rejected), never at the moment the user presses a button.
- * - Volume levels come from the Twilio "volume" event; otherwise `volumes`
- *   is null. Simulation never fabricates audio levels.
+ * - Volume levels come from the Twilio "volume" event and are written to a
+ *   ref so the meter can read them without re-rendering. `volumesLive` is a
+ *   coarse start/stop flag; simulation never fabricates audio levels.
  * - Errors and status lines describe what actually happened, including a
  *   missing Twilio configuration, a failed register, or a failed turn.
  */
@@ -24,6 +25,7 @@ import {
   ensureSessionKey,
   sessionIdentity,
 } from "@/lib/session-key";
+import { toMeterUnit } from "@/lib/signal-level";
 import {
   CHAPTER_TITLES,
   type CallStateRecord,
@@ -308,11 +310,6 @@ function focusSimulationInput(): void {
   }, 0);
 }
 
-/** The Twilio volume event reports 0..1; the stage meter renders percent. */
-function toPercent(level: number): number {
-  return Math.min(100, Math.max(0, level * 100));
-}
-
 export function useCallSession(options?: {
   initialSessionKey?: string | null;
 }): UseCallSessionResult {
@@ -324,7 +321,7 @@ export function useCallSession(options?: {
   const [live, setLive] = useState<LivePayload | null>(null);
   const [callTimer, setCallTimer] = useState("00:00");
   const [codec, setCodec] = useState(DEFAULT_CODEC);
-  const [volumes, setVolumes] = useState<CallStageVolumes | null>(null);
+  const [volumesLive, setVolumesLive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [callActive, setCallActive] = useState(false);
   const [incomingInvite, setIncomingInvite] = useState(false);
@@ -348,6 +345,7 @@ export function useCallSession(options?: {
   const connectSeqRef = useRef(0);
   const hangupRequestedRef = useRef(false);
   const mutedRef = useRef(false);
+  const volumesRef = useRef<CallStageVolumes | null>(null);
   const simulationTextRef = useRef("");
   const sendingRef = useRef(false);
   const rateLimitRef = useRef<CallStageRateLimit | null>(null);
@@ -483,7 +481,8 @@ export function useCallSession(options?: {
 
       setCallActive(false);
       setIncomingInvite(false);
-      setVolumes(null);
+      volumesRef.current = null;
+      setVolumesLive(false);
       mutedRef.current = false;
       setMuted(false);
       setMode("ended");
@@ -505,6 +504,8 @@ export function useCallSession(options?: {
       setMuted(isMuted);
       setCallActive(true);
       setIncomingInvite(false);
+      volumesRef.current = null;
+      setVolumesLive(true);
       setMode("active");
       const callCodec = call.codec;
       if (callCodec.length > 0) {
@@ -554,7 +555,11 @@ export function useCallSession(options?: {
       });
       call.on("volume", (input: number, output: number) => {
         if (!mountedRef.current || activeCallRef.current !== call) return;
-        setVolumes({ mira: toPercent(output), caller: toPercent(input) });
+        // Ref write only: no React render on the audio event path.
+        volumesRef.current = {
+          mira: toMeterUnit(output),
+          caller: toMeterUnit(input),
+        };
       });
       call.on("reconnecting", () => {
         if (mountedRef.current) setStatusMessage("The line is reconnecting.");
@@ -1156,7 +1161,8 @@ export function useCallSession(options?: {
     codec,
     memories,
     turns,
-    volumes,
+    volumeRef: volumesRef,
+    volumesLive,
     muted,
     callActive,
     incomingInvite,

@@ -35,9 +35,20 @@ export interface CallStageTurn {
   eventType?: CallStageEventType;
 }
 
+/**
+ * Unitless 0..1 audio levels from the Twilio "volume" event.
+ *
+ * These are written to a ref rather than React state so the meter can read
+ * them inside its own animation frame without re-rendering the call stage.
+ */
 export interface CallStageVolumes {
   mira: number;
   caller: number;
+}
+
+/** Mutable ref written by the voice listener and read by the meter loop. */
+export interface CallStageVolumesRef {
+  current: CallStageVolumes | null;
 }
 
 /**
@@ -64,7 +75,13 @@ export interface CallStageViewProps {
   codec: string;
   memories: CallStageMemory[];
   turns: CallStageTurn[];
-  volumes: CallStageVolumes | null;
+
+  /** Live meter levels. Stable ref, mutated at audio-event rate. */
+  volumeRef: CallStageVolumesRef;
+
+  /** True only while a voice call is connected and volume events are valid. */
+  volumesLive: boolean;
+
   muted: boolean;
   callActive: boolean;
   endingDelivered: boolean;

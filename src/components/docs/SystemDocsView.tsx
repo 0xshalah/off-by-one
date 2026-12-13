@@ -15,10 +15,12 @@ import {
   ROUTE_GROUPS,
   SCHEMA_TABLES,
   TEMPLATE_LABELS,
+  TWIML_SAMPLE_META,
   TWIML_TEMPLATE,
   type FailoverStatus,
   type GapStatus,
 } from "./docs.copy";
+import { CopyCodeButton } from "./CopyCodeButton";
 
 const HEADER_LINKS = [
   { label: "Home", href: "/" },
@@ -315,13 +317,30 @@ export function SystemDocsView() {
                 Template, values come from env and session config
               </p>
 
-              <pre
-                tabIndex={0}
-                aria-labelledby="twiml-template-label"
-                className="obo-scroll mt-3 w-full max-w-full overflow-x-auto border border-obo-hairline bg-obo-obsidian p-3 font-mono text-[10px] leading-[1.75] text-obo-terracotta-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-obo-terracotta sm:p-4 sm:text-[10.5px]"
-              >
-                <code>{TWIML_TEMPLATE}</code>
-              </pre>
+              <figure className="mt-3 border border-obo-hairline bg-obo-obsidian">
+                <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-obo-hairline bg-obo-panel px-3 py-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="min-w-0 break-all font-mono text-[9.5px] leading-[1.4] tracking-[0.05em] text-obo-paper">
+                      {TWIML_SAMPLE_META.fileName}
+                    </span>
+                    <span className="inline-flex shrink-0 border border-obo-hairline-strong px-1.5 py-0.5 font-mono text-[8px] uppercase leading-none tracking-[0.1em] text-obo-slate-light">
+                      {TWIML_SAMPLE_META.language}
+                    </span>
+                  </div>
+                  <CopyCodeButton
+                    code={TWIML_TEMPLATE}
+                    blockName={TWIML_SAMPLE_META.fileName}
+                  />
+                </figcaption>
+
+                <pre
+                  tabIndex={0}
+                  aria-labelledby="twiml-template-label"
+                  className="obo-scroll w-full max-w-full overflow-x-auto bg-obo-obsidian p-3 font-mono text-[10px] leading-[1.75] text-obo-terracotta-soft focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-obo-terracotta sm:p-4 sm:text-[10.5px]"
+                >
+                  <code>{TWIML_TEMPLATE}</code>
+                </pre>
+              </figure>
 
               <ul className="mt-3 flex flex-wrap gap-1.5">
                 {TEMPLATE_LABELS.map((label) => (

@@ -482,6 +482,58 @@ a failed unlock shows as failed, and the in-memory limiter is labeled as such.
 
 ---
 
+## D20 - UI interaction hardening without a component kit
+
+**Decision.** Fix the highest-impact interaction and accessibility gaps inside
+the existing components, and add only one small runtime dependency
+(`react-json-view-lite` for the judge dossier preview). Do not adopt a UI kit,
+chart library, audio visualizer, or table/grid package.
+
+The concrete changes:
+
+- `/judge` tabs use the ARIA tabs pattern with manual activation, roving focus,
+  and valid `aria-controls` references.
+- The gates and relay panels use semantic tables.
+- `Preview JSON` renders the exact payload that `Export JSON` downloads, from
+  one shared builder, and is disabled in sample mode.
+- Twilio volume levels move from React state to a ref plus CSS custom
+  properties, read by one `requestAnimationFrame` loop.
+- The meter is `aria-hidden` to assistive technology, has one transition-only
+  status line, a freeze control, and a reduced-motion update cap.
+- The transcript follows new turns only when the reader is pinned to the bottom,
+  and otherwise offers `Jump to latest`.
+- The docs TwiML block has a filename header and a real clipboard copy button.
+
+**Context.** The UI already worked, but the volume event path re-rendered the
+stage up to 60 times per second, the transcript could steal reading position, and
+the judge view switcher used two `aria-pressed` buttons instead of a tablist.
+Research into headless primitives, charting, audio, motion, docs, and component
+galleries found no library that improved these surfaces enough to justify its
+bundle, license, or visual defaults.
+
+**Rationale.** The defects are in the interaction model, not in missing widgets.
+A primitives library would add 9 to 37 kB gzip per route and still require a full
+restyle. A chart library would manufacture a time series the data does not have.
+Audio visualizer libraries are built for recorded files or other transports, and
+some carry AGPL or LGPL obligations. Fixing the local code keeps the Swiss visual
+system, the WCAG posture, and the zero-login contract intact.
+
+**Consequences.**
+- Client bundle growth is limited to `react-json-view-lite` at roughly 2.2 kB
+  gzip on `/judge`.
+- The custom tab and meter code must keep its keyboard and reduced-motion tests;
+  it is not backed by a vendor's accessibility program.
+- `react-json-view-lite` exposes collapsible JSON without full tree semantics.
+  The raw payload remains downloadable, and the preview is an inspection aid,
+  not the canonical record.
+- Base UI, Radix, Motion, number-flow, Pagefind, and Velite remain deferred until
+  a concrete requirement appears. View Transitions wait for React 19.3 and
+  Next 16.3.
+- The live Twilio volume path is still unverified against a real carrier call.
+  The code path and the decorative fallback are tested separately.
+
+---
+
 ## Open questions
 
 These are unresolved and should be answered before the Jan 8 gate.

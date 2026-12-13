@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,7 +13,16 @@ import {
 } from "lucide-react";
 import { OffByOneLogo } from "@/components/OffByOneLogo";
 import { RateLimitBanner } from "@/components/security/RateLimitBanner";
-import type { CallStageViewProps, CallStageVolumes } from "./call-stage.types";
+import {
+  MIN_VISIBLE_SCALE,
+  barScale,
+  smoothMeterLevel,
+  toMeterUnit,
+} from "@/lib/signal-level";
+import type {
+  CallStageViewProps,
+  CallStageVolumesRef,
+} from "./call-stage.types";
 import { CALL_STAGE_COPY } from "./call-stage.copy";
 import { TranscriptFeed } from "./TranscriptFeed";
 
@@ -69,36 +78,121 @@ function StageImage({
 }
 
 function SignalMeter({
-  volumes,
+  volumeRef,
+  volumesLive,
   muted,
 }: {
-  volumes: CallStageVolumes | null;
+  volumeRef: CallStageVolumesRef;
+  volumesLive: boolean;
   muted: boolean;
 }): React.ReactElement {
-  const live = volumes !== null;
-  const miraLevel = volumes ? clamp(Math.round(volumes.mira), 0, 100) : 0;
-  const callerLevel = volumes ? clamp(Math.round(volumes.caller), 0, 100) : 0;
-  const callerVisibleLevel = muted ? 0 : callerLevel;
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const miraLevelRef = useRef(0);
+  const callerLevelRef = useRef(0);
+  const [frozen, setFrozen] = useState(false);
+  const live = volumesLive;
+
+  // One frame loop while live. It reads the ref and writes CSS vars directly,
+  // so audio events never reach React state or the render path.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    if (!live) {
+      // Availability ended: clear the vars so no bar can hold a stale level.
+      miraLevelRef.current = 0;
+      callerLevelRef.current = 0;
+      root.style.setProperty("--lvl-mira", "0");
+      root.style.setProperty("--lvl-caller", "0");
+      return;
+    }
+
+    if (frozen) return;
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const minGapMs = reduceMotion ? 250 : 0;
+
+    let frame = 0;
+    let lastWrite = 0;
+
+    const tick = (now: number): void => {
+      frame = window.requestAnimationFrame(tick);
+      if (minGapMs > 0 && now - lastWrite < minGapMs) return;
+      lastWrite = now;
+
+      const current = volumeRef.current;
+      const miraTarget = current ? toMeterUnit(current.mira) : 0;
+      const callerTarget =
+        current && !muted ? toMeterUnit(current.caller) : 0;
+
+      miraLevelRef.current = smoothMeterLevel(
+        miraLevelRef.current,
+        miraTarget,
+      );
+      callerLevelRef.current = smoothMeterLevel(
+        callerLevelRef.current,
+        callerTarget,
+      );
+
+      root.style.setProperty("--lvl-mira", miraLevelRef.current.toFixed(4));
+      root.style.setProperty(
+        "--lvl-caller",
+        callerLevelRef.current.toFixed(4),
+      );
+    };
+
+    frame = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [live, frozen, muted, volumeRef]);
+
+  const statusText = !live
+    ? "Signal meter unavailable."
+    : frozen
+      ? "Signal meter frozen."
+      : muted
+        ? "Live signal meter. Caller muted."
+        : "Live signal meter active.";
 
   const renderBars = (
     base: readonly number[],
-    level: number,
     tone: string,
     decorative: boolean,
+    variable: "--lvl-mira" | "--lvl-caller",
   ): React.ReactElement => (
     <div
-      aria-hidden={decorative ? true : undefined}
-      className="flex h-10 items-center justify-between gap-[3px]"
+      aria-hidden="true"
+      className="flex h-10 items-end justify-between gap-[3px]"
     >
       {base.map((bar, index) => {
-        const height = decorative
-          ? bar
-          : Math.max(2, Math.round((bar * level) / 100));
+        if (decorative) {
+          const height = Math.round(barScale(bar, 1) * 100);
+          return (
+            <span
+              key={index}
+              style={{ height: `${height}%` }}
+              className={`block w-[2.5px] ${tone}`}
+            />
+          );
+        }
+
+        // The base shape is static; only the inherited CSS var changes per
+        // frame. scaleY keeps the bars out of the layout path.
+        const scaleAtFull = barScale(bar, 1);
         return (
           <span
             key={index}
-            style={{ height: `${height}%` }}
-            className={`block w-[2.5px] ${tone}`}
+            style={{
+              transform: `scaleY(max(calc(var(${variable}, 0) * ${scaleAtFull.toFixed(
+                4,
+              )}), ${MIN_VISIBLE_SCALE}))`,
+              transformOrigin: "bottom",
+            }}
+            className={`block h-full w-[2.5px] ${tone}`}
           />
         );
       })}
@@ -106,7 +200,10 @@ function SignalMeter({
   );
 
   return (
-    <div className="mt-4 border border-[#262C33] bg-[#13171B] p-4">
+    <div
+      ref={rootRef}
+      className="mt-4 border border-[#262C33] bg-[#13171B] p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] uppercase tracking-[0.1em]">
         <span className={live ? "text-[#E8845E]" : "text-[#A6B0B9]"}>
           {live ? COPY.active.miraLabel : COPY.active.signal}
@@ -120,30 +217,40 @@ function SignalMeter({
         </span>
       </div>
 
-      <div
-        className="mt-3 space-y-2"
-        role={live ? "img" : undefined}
-        aria-label={
-          live
-            ? `Live signal meter. Mira ${miraLevel} percent. Caller ${
-                muted ? "muted" : `${callerLevel} percent`
-              }.`
-            : undefined
-        }
-      >
-        {renderBars(MIRA_BARS, miraLevel, "bg-[#C85A32]", !live)}
+      <p role="status" className="sr-only">
+        {statusText}
+      </p>
+
+      <div className="mt-3 space-y-2">
+        {renderBars(MIRA_BARS, "bg-[#C85A32]", !live, "--lvl-mira")}
         {renderBars(
           CALLER_BARS,
-          callerVisibleLevel,
           muted ? "bg-[#3C4650]" : "bg-[#EFECE6]",
           !live,
+          "--lvl-caller",
         )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[#7C8792]">
         <span className="min-w-0 break-words">{COPY.active.bargeIn}</span>
-        <span className="shrink-0">
-          {live ? "LIVE AMPLITUDE" : "DECORATIVE METER"}
+        <span className="inline-flex shrink-0 items-center gap-2">
+          {live ? (
+            <button
+              type="button"
+              aria-pressed={frozen}
+              onClick={() => setFrozen((value) => !value)}
+              className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center border border-[#36404A] bg-[#161B20] px-2 text-[9px] uppercase tracking-[0.08em] text-[#A6B0B9] transition-colors hover:border-[#C85A32] hover:text-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+            >
+              {frozen ? "Resume meter" : "Freeze meter"}
+            </button>
+          ) : null}
+          <span className={live && frozen ? "text-[#E8845E]" : undefined}>
+            {!live
+              ? "DECORATIVE METER"
+              : frozen
+                ? "METER FROZEN"
+                : "LIVE AMPLITUDE"}
+          </span>
         </span>
       </div>
     </div>
@@ -162,7 +269,8 @@ export function CallStageView({
   codec,
   memories,
   turns,
-  volumes,
+  volumeRef,
+  volumesLive,
   muted,
   callActive,
   incomingInvite,
@@ -584,7 +692,11 @@ export function CallStageView({
                 </h1>
 
                 <StageImage timerLabel={timerLabel} />
-                <SignalMeter volumes={volumes} muted={muted} />
+                <SignalMeter
+                  volumeRef={volumeRef}
+                  volumesLive={volumesLive}
+                  muted={muted}
+                />
                 {renderStatusNotes()}
 
                 {rateLimit ? (
@@ -716,7 +828,11 @@ export function CallStageView({
                 )}
 
                 <StageImage timerLabel={timerLabel} dimmed />
-                <SignalMeter volumes={volumes} muted={muted} />
+                <SignalMeter
+                  volumeRef={volumeRef}
+                  volumesLive={volumesLive}
+                  muted={muted}
+                />
 
                 <p className="mt-4 border-l-2 border-[#C85A32] pl-3 font-mono text-[9.5px] uppercase leading-[1.6] tracking-[0.08em] text-[#7C8792]">
                   {COPY.simulation.formHint}

@@ -241,6 +241,16 @@ export const TEMPLATE_LABELS = [
   "CHAPTER_OPENING_LINE",
 ] as const;
 
+export interface CodeSampleMeta {
+  fileName: string;
+  language: string;
+}
+
+export const TWIML_SAMPLE_META = {
+  fileName: "twiml/voice.xml",
+  language: "XML",
+} as const satisfies CodeSampleMeta;
+
 export const TWIML_TEMPLATE = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Say voice="Polly.Matthew-Neural">Off by One. AI voice experience. Live transcript enabled; no audio is stored.</Say>

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Download,
+  Eye,
   FileText,
   Lock,
   MicOff,
@@ -20,7 +21,22 @@ import {
   isBrowserSessionKey,
   useLiveJudgeDashboard,
 } from "./useLiveJudgeDashboard";
+import { JsonDossierPreview } from "./JsonDossierPreview";
 import type { GateStatus } from "./dashboard.types";
+
+type DashboardTab = "workspace" | "security";
+
+const TAB_ORDER: DashboardTab[] = ["workspace", "security"];
+
+const TAB_IDS: Record<DashboardTab, string> = {
+  workspace: "judge-tab-workspace",
+  security: "judge-tab-security",
+};
+
+const TAB_PANEL_IDS: Record<DashboardTab, string> = {
+  workspace: "judge-panel-workspace",
+  security: "judge-panel-security",
+};
 
 const WAVEFORM_BARS = [
   16, 26, 40, 22, 52, 30, 44, 20, 32, 16, 28, 48, 72, 44, 60, 28, 54, 34,
@@ -126,19 +142,23 @@ export function JudgeDashboardPage({
     resetMemory,
     triggerCallback,
     exportJson,
+    exportPreview,
+    previewJson,
+    clearExportPreview,
   } = dashboard;
 
-  const [tab, setTab] = useState<"workspace" | "security">("workspace");
+  const [tab, setTab] = useState<DashboardTab>("workspace");
   const [notice, setNotice] = useState<StatusNotice | null>(null);
   const [judgeKeyInput, setJudgeKeyInput] = useState("");
   const [pendingAction, setPendingAction] = useState<
-    "reset" | "callback" | "export" | null
+    "reset" | "callback" | "export" | "preview" | null
   >(null);
   const [resetArmed, setResetArmed] = useState(false);
   const [pin, setPin] = useState("");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [stepperFocus, setStepperFocus] = useState<number | null>(null);
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const resetButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmResetRef = useRef<HTMLButtonElement | null>(null);
   const resetInteractedRef = useRef(false);
@@ -246,7 +266,7 @@ export function JudgeDashboardPage({
   }, [resetArmed]);
 
   const runAction = async (
-    action: "reset" | "callback" | "export",
+    action: "reset" | "callback" | "export" | "preview",
     run: () => Promise<{ ok: boolean; message: string }>,
   ) => {
     setPendingAction(action);
@@ -297,6 +317,54 @@ export function JudgeDashboardPage({
 
   const handleExport = () => {
     void runAction("export", exportJson);
+  };
+
+  const handlePreview = () => {
+    if (!accessGranted || sampleMode || !sessionKey) {
+      setNotice({
+        tone: "error",
+        message: sampleMode
+          ? "JSON preview requires a live session. Open /call or start a browser call first."
+          : "Unlock this session before previewing JSON.",
+      });
+      return;
+    }
+    void runAction("preview", previewJson);
+  };
+
+  /**
+   * Manual-activation tablist. Arrow keys, Home, and End move focus only;
+   * Enter or Space activates the focused tab. Arrow keys wrap in both
+   * directions across the two views.
+   */
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let next = index;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = (index - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+        break;
+      case "ArrowRight":
+        next = (index + 1) % TAB_ORDER.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = TAB_ORDER.length - 1;
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        setTab(TAB_ORDER[index]);
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    tabRefs.current[next]?.focus();
   };
 
   const handleUnlock = () => {
@@ -393,14 +461,22 @@ export function JudgeDashboardPage({
                 / LIVE JUDGE DASHBOARD
               </span>
               <div
-                role="group"
+                role="tablist"
                 aria-label="Dashboard views"
                 className="flex items-stretch border border-[#262C33] bg-[#13171B]"
               >
                 <button
                   type="button"
-                  aria-pressed={tab === "workspace"}
+                  role="tab"
+                  id={TAB_IDS.workspace}
+                  aria-selected={tab === "workspace"}
+                  aria-controls={TAB_PANEL_IDS.workspace}
+                  tabIndex={tab === "workspace" ? 0 : -1}
+                  ref={(element) => {
+                    tabRefs.current[0] = element;
+                  }}
                   onClick={() => setTab("workspace")}
+                  onKeyDown={(event) => handleTabKeyDown(event, 0)}
                   className={`min-h-[34px] border-b-2 px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C85A32] sm:text-[10px] ${
                     tab === "workspace"
                       ? "border-b-[#C85A32] bg-[#161B20] text-[#EFECE6]"
@@ -411,8 +487,16 @@ export function JudgeDashboardPage({
                 </button>
                 <button
                   type="button"
-                  aria-pressed={tab === "security"}
+                  role="tab"
+                  id={TAB_IDS.security}
+                  aria-selected={tab === "security"}
+                  aria-controls={TAB_PANEL_IDS.security}
+                  tabIndex={tab === "security" ? 0 : -1}
+                  ref={(element) => {
+                    tabRefs.current[1] = element;
+                  }}
                   onClick={() => setTab("security")}
+                  onKeyDown={(event) => handleTabKeyDown(event, 1)}
                   className={`min-h-[34px] border-b-2 border-l border-l-[#262C33] px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C85A32] sm:text-[10px] ${
                     tab === "security"
                       ? "border-b-[#C85A32] bg-[#161B20] text-[#EFECE6]"
@@ -426,15 +510,16 @@ export function JudgeDashboardPage({
 
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {sampleMode ? (
-                <span
-                  className="inline-flex items-center gap-1.5 border-2 border-[#C85A32] bg-[#EFECE6] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#111417]"
-                  title="Sample data. This page is not showing a live call."
-                >
+                <span className="inline-flex items-center gap-1.5 border-2 border-[#C85A32] bg-[#EFECE6] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[#111417]">
                   <span
                     aria-hidden="true"
                     className="inline-block h-2 w-2 bg-[#B24822]"
                   />
                   SAMPLE DATA / NOT LIVE
+                  <span className="sr-only">
+                    Illustrative sample data. This page is not showing a live
+                    call.
+                  </span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 border border-[#C85A32] bg-[#1B1310] px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#EFECE6]">
@@ -742,6 +827,29 @@ export function JudgeDashboardPage({
         aria-busy={loading}
         className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 border-x border-[#262C33] lg:grid-cols-12"
       >
+        {tab !== "workspace" ? (
+          <div
+            id={TAB_PANEL_IDS.workspace}
+            role="tabpanel"
+            aria-labelledby={TAB_IDS.workspace}
+            hidden
+          />
+        ) : null}
+        {tab !== "security" ? (
+          <div
+            id={TAB_PANEL_IDS.security}
+            role="tabpanel"
+            aria-labelledby={TAB_IDS.security}
+            hidden
+          />
+        ) : null}
+        <div
+          role="tabpanel"
+          id={TAB_PANEL_IDS[tab]}
+          aria-labelledby={TAB_IDS[tab]}
+          tabIndex={0}
+          className="grid w-full grid-cols-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C85A32] lg:col-span-12 lg:grid-cols-12"
+        >
         {accessGranted ? (
           tab === "security" ? (
             <SecurityAccessView
@@ -1047,29 +1155,43 @@ export function JudgeDashboardPage({
                     No transition gates configured.
                   </p>
                 ) : (
-                  <div className="mt-4 divide-y divide-[#262C33] border border-[#262C33] bg-[#13171B] font-mono text-[11px]">
-                    {state.gates.map((gate) => (
-                      <div
-                        key={gate.id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2.5"
-                      >
-                        <span className="min-w-0 truncate text-[#C8D1D9]">
-                          <span className="text-[#7C8792]">{gate.id}:</span>{" "}
-                          {gate.rule}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 text-[10px] font-semibold ${gateBadgeClass(
-                            gate.status,
-                          )}`}
-                        >
-                          [{gate.status}]
-                        </span>
-                        <span className="hidden text-right text-[#7C8792] sm:inline">
-                          {gate.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <table className="mt-4 w-full table-fixed border border-[#262C33] bg-[#13171B] font-mono text-[11px]">
+                    <caption className="sr-only">Transition gates</caption>
+                    <thead className="sr-only">
+                      <tr>
+                        <th scope="col">Gate</th>
+                        <th scope="col">Rule</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="hidden sm:table-cell">
+                          Value
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#262C33]">
+                      {state.gates.map((gate) => (
+                        <tr key={gate.id}>
+                          <td className="w-[66px] py-2.5 pl-3.5 pr-1 align-middle text-[#7C8792]">
+                            {gate.id}
+                          </td>
+                          <td className="py-2.5 pr-4 align-middle text-[#C8D1D9]">
+                            <span className="block truncate">{gate.rule}</span>
+                          </td>
+                          <td className="w-[76px] px-2 py-2.5 align-middle">
+                            <span
+                              className={`whitespace-nowrap px-1.5 py-0.5 text-[10px] font-semibold ${gateBadgeClass(
+                                gate.status,
+                              )}`}
+                            >
+                              [{gate.status}]
+                            </span>
+                          </td>
+                          <td className="hidden w-[88px] px-3.5 py-2.5 text-right align-middle text-[#7C8792] sm:table-cell">
+                            {gate.value}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 )}
               </div>
             </div>
@@ -1220,29 +1342,46 @@ export function JudgeDashboardPage({
               <h2 id="panel-relay">06 // RELAY &amp; FAILOVER STATUS</h2>
             </div>
 
-            <div className="space-y-2 p-5 font-mono text-[10.5px]">
+            <div className="p-5 font-mono text-[10.5px]">
               {state.relayStatus.length === 0 ? (
                 <p className="border border-[#262C33] bg-[#14191E] px-3 py-3 text-[#7C8792]">
                   No relay status reported.
                 </p>
               ) : (
-                state.relayStatus.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex flex-wrap items-center justify-between gap-2 border border-[#262C33] bg-[#14191E] px-3 py-2 text-[#C8D1D9]"
-                  >
-                    <span className="min-w-0 break-words">{item.label}</span>
-                    <span
-                      aria-hidden="true"
-                      className={`inline-block h-2 w-2 shrink-0 rounded-none ${
-                        item.active ? "bg-[#C85A32]" : "bg-[#55616D]"
-                      }`}
-                    />
-                    <span className="sr-only">
-                      {item.active ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-                ))
+                <table className="w-full table-fixed border border-[#262C33] bg-[#14191E]">
+                  <caption className="sr-only">
+                    Relay and failover status
+                  </caption>
+                  <thead className="sr-only">
+                    <tr>
+                      <th scope="col">Label</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#262C33]">
+                    {state.relayStatus.map((item) => (
+                      <tr key={item.label}>
+                        <th
+                          scope="row"
+                          className="break-words px-3 py-2 text-left align-middle font-normal text-[#C8D1D9]"
+                        >
+                          {item.label}
+                        </th>
+                        <td className="w-[52px] px-3 py-2 text-right align-middle">
+                          <span
+                            aria-hidden="true"
+                            className={`inline-block h-2 w-2 shrink-0 rounded-none ${
+                              item.active ? "bg-[#C85A32]" : "bg-[#55616D]"
+                            }`}
+                          />
+                          <span className="sr-only">
+                            {item.active ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
           </section>
@@ -1284,6 +1423,14 @@ export function JudgeDashboardPage({
             </div>
           </section>
         )}
+        </div>
+
+        {exportPreview && accessGranted && !sampleMode ? (
+          <JsonDossierPreview
+            data={exportPreview}
+            onClose={clearExportPreview}
+          />
+        ) : null}
       </main>
 
       {/* BOTTOM PRIVACY AND EXPORT RAIL */}
@@ -1321,6 +1468,27 @@ export function JudgeDashboardPage({
                 <span>Transcript (.txt)</span>
               </a>
             )}
+            <button
+              type="button"
+              onClick={handlePreview}
+              disabled={
+                !accessGranted || sampleMode || pendingAction === "preview"
+              }
+              aria-busy={pendingAction === "preview"}
+              title={
+                accessGranted && !sampleMode
+                  ? "Preview the exact JSON payload without downloading it."
+                  : "A live, authorized session is required to preview JSON."
+              }
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-3 text-[11px] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Eye
+                aria-hidden="true"
+                className="h-3.5 w-3.5 text-[#A6B0B9]"
+                strokeWidth={1.75}
+              />
+              <span>Preview JSON</span>
+            </button>
             <button
               type="button"
               onClick={handleExport}

@@ -385,7 +385,15 @@ sliding window is exceeded. See 4.16 and 4.17.
   present sample values as live.
 - The bottom rail exports a labeled JSON artifact for judges. The canonical text
   export remains `/api/session/transcript`, and the ending dossier offers the
-  `.txt` download.
+  `.txt` download. `Preview JSON` renders the exact same payload in
+  `JsonDossierPreview.tsx` through `react-json-view-lite`; the download and the
+  preview share one builder, so their shape cannot drift. The preview is
+  disabled in sample mode and never renders sample data.
+- Gates and relay status use semantic `<table>` markup with captions, not `div`
+  grids.
+- The Workspace and Security views are an ARIA tablist with manual activation:
+  arrow keys move focus, Enter or Space activates, and only the active panel is
+  visible. Hidden placeholder panels keep both `aria-controls` references valid.
 - A `Security & Access` tab renders the security view model:
   `src/components/security/SecurityAccessView.tsx` consumes
   `SecurityAccessData` built by `buildSecurityAccessData` in
@@ -403,9 +411,17 @@ sliding window is exceeded. See 4.16 and 4.17.
 - `CallPageClient.tsx` is the client entry. It passes `initialSessionKey` and
   `initialPstnOpen`.
 - `useCallSession.ts` owns the Twilio Voice `Device`, the text simulation
-  transport, and the `/api/session/live` poll.
-- `CallStageView.tsx` renders the three-column stage. `TranscriptFeed.tsx`
-  renders the `role="log"` transcript.
+  transport, and the `/api/session/live` poll. Twilio `volume` events write to
+  `volumesRef`, not React state, so a 20 to 60 Hz level stream does not re-render
+  the stage.
+- `CallStageView.tsx` renders the three-column stage. `SignalMeter` reads that
+  ref in one animation frame loop and writes two CSS custom properties; bars use
+  `transform: scaleY()` rather than layout height. The meter is decorative to
+  assistive technology, with one transition-only `role="status"` line, a freeze
+  control, and a 4 Hz update cap under `prefers-reduced-motion`.
+  `TranscriptFeed.tsx` renders the `role="log"` transcript with pinned follow:
+  it scrolls only when the reader is within 48 px of the bottom, otherwise it
+  offers `Jump to latest` with a pending count.
 - `call-stage.types.ts` defines the view props. `call-stage.copy.ts` holds
   static labels.
 - `CallExperience.tsx` is retained for rollback and is not rendered by `/call`.
@@ -491,6 +507,10 @@ There is no five-call history table. `sessions` is one row per session key, and
   holds the routes, TwiML template, schema tables, failover rows, rate limits,
   retention rows, and known gaps.
 - The page does not read SQLite, a provider, or the environment.
+- The TwiML block has a filename/language header and a `CopyCodeButton` client
+  island. Copy uses `navigator.clipboard` with an `execCommand` fallback, copies
+  only the code, and reports the real success or failure through a polite status
+  region.
 - The TwiML template uses environment labels such as `PUBLIC_BASE_URL` and
   `SESSION_KEY`; it does not contain `app.example.com` or `{{}}`.
 - The page states six SQLite tables, a 2,000 ms LLM failover, TTS fallback

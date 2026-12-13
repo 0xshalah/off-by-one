@@ -67,7 +67,14 @@ export interface LiveJudgeDashboard {
   resetMemory: () => Promise<DashboardActionResult>;
   triggerCallback: (pin: string) => Promise<DashboardActionResult>;
   exportJson: () => Promise<DashboardActionResult>;
+  exportPreview: Record<string, unknown> | null;
+  previewJson: () => Promise<DashboardActionResult>;
+  clearExportPreview: () => void;
 }
+
+type ExportPayloadResult =
+  | { ok: true; payload: Record<string, unknown> }
+  | { ok: false; message: string };
 
 const POLL_INTERVAL_MS = 2500;
 const UNLOCK_RATE_LIMIT_FALLBACK_S = 60;
@@ -219,6 +226,10 @@ export function useLiveJudgeDashboard(
   );
   const [auditLog, setAuditLog] = useState<SecurityAuditEvent[]>([]);
   const [cooldownSec, setCooldownSec] = useState<number>(0);
+  const [exportPreview, setExportPreview] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
 
   const mountedRef = useRef<boolean>(false);
   const hasLiveRef = useRef<boolean>(false);
@@ -281,6 +292,15 @@ export function useLiveJudgeDashboard(
     }, 1000);
     return () => window.clearInterval(timer);
   }, [cooldownSec]);
+
+  // A preview must never outlive the live payload it was built from. Gating or
+  // falling back to sample mode clears it so sample data is never shown as an
+  // exported dossier.
+  useEffect(() => {
+    if (mode === "sample" || accessStatus !== "ok") {
+      setExportPreview(null);
+    }
+  }, [accessStatus, mode]);
 
   const refresh = useCallback(async (): Promise<void> => {
     const key = sessionKey;
@@ -722,83 +742,104 @@ export function useLiveJudgeDashboard(
     [appendAudit, mode, sessionKey, startCooldown],
   );
 
+  /**
+   * Builds the exact JSON dossier payload used by both Export JSON and the
+   * on-screen preview. Both entry points share this one fetch and shape so the
+   * preview can never drift from the downloaded file.
+   */
+  const buildExportPayload = useCallback(
+    async (key: string): Promise<ExportPayloadResult> => {
+      try {
+        const encoded = encodeURIComponent(key);
+        const [sessionResponse, transcriptResponse] = await Promise.all([
+          fetch(`/api/judge/session?key=${encoded}`, {
+            cache: "no-store",
+            credentials: "same-origin",
+          }),
+          fetch(`/api/session/transcript?key=${encoded}`, {
+            cache: "no-store",
+            credentials: "same-origin",
+          }),
+        ]);
+
+        const sessionBody = await readJson(sessionResponse);
+
+        if (!sessionResponse.ok || !transcriptResponse.ok) {
+          const detail = errorFrom(sessionBody);
+          const status = !sessionResponse.ok
+            ? sessionResponse.status
+            : transcriptResponse.status;
+          const failedPath = !sessionResponse.ok
+            ? "/api/judge/session"
+            : "/api/session/transcript";
+          const code = securityCode(status);
+          if (code !== null) {
+            if (code === 429) {
+              startCooldown(retryAfterSeconds(sessionBody));
+            }
+            appendAudit({
+              method: "GET",
+              path: failedPath,
+              status: code,
+              note:
+                status === 429
+                  ? `429 TOO MANY REQUESTS (EXPORT BLOCKED)`
+                  : `${status} EXPORT BLOCKED`,
+            });
+          }
+          return {
+            ok: false,
+            message: detail ?? `Export failed (${status}).`,
+          };
+        }
+
+        if (!isRecord(sessionBody) || !isRecord(sessionBody.session)) {
+          return {
+            ok: false,
+            message: "Export failed: malformed session payload.",
+          };
+        }
+
+        const transcriptText = await transcriptResponse
+          .text()
+          .catch(() => "");
+        const payload = sessionBody as unknown as JudgeSessionPayload;
+
+        const exported: Record<string, unknown> = {
+          exportedAt: new Date().toISOString(),
+          sessionKey: key,
+          session: payload.session,
+          runtime: payload.runtime,
+          callState: payload.callState,
+          nodes: payload.nodes,
+          turns: payload.turns,
+          gates: payload.gates,
+          events: payload.events,
+          latency: payload.latency,
+          transcriptText,
+        };
+
+        return { ok: true, payload: exported };
+      } catch {
+        return { ok: false, message: "Export failed." };
+      }
+    },
+    [appendAudit, startCooldown],
+  );
+
   const exportJson = useCallback(async (): Promise<DashboardActionResult> => {
     const key = sessionKey;
     if (!key || mode === "sample") {
       return { ok: false, message: NO_LIVE_SESSION };
     }
 
+    const result = await buildExportPayload(key);
+    if (!result.ok) {
+      return { ok: false, message: result.message };
+    }
+
     try {
-      const encoded = encodeURIComponent(key);
-      const [sessionResponse, transcriptResponse] = await Promise.all([
-        fetch(`/api/judge/session?key=${encoded}`, {
-          cache: "no-store",
-          credentials: "same-origin",
-        }),
-        fetch(`/api/session/transcript?key=${encoded}`, {
-          cache: "no-store",
-          credentials: "same-origin",
-        }),
-      ]);
-
-      const sessionBody = await readJson(sessionResponse);
-
-      if (!sessionResponse.ok || !transcriptResponse.ok) {
-        const detail = errorFrom(sessionBody);
-        const status = !sessionResponse.ok
-          ? sessionResponse.status
-          : transcriptResponse.status;
-        const failedPath = !sessionResponse.ok
-          ? "/api/judge/session"
-          : "/api/session/transcript";
-        const code = securityCode(status);
-        if (code !== null) {
-          if (code === 429) {
-            startCooldown(retryAfterSeconds(sessionBody));
-          }
-          appendAudit({
-            method: "GET",
-            path: failedPath,
-            status: code,
-            note:
-              status === 429
-                ? `429 TOO MANY REQUESTS (EXPORT BLOCKED)`
-                : `${status} EXPORT BLOCKED`,
-          });
-        }
-        return {
-          ok: false,
-          message: detail ?? `Export failed (${status}).`,
-        };
-      }
-
-      if (!isRecord(sessionBody) || !isRecord(sessionBody.session)) {
-        return {
-          ok: false,
-          message: "Export failed: malformed session payload.",
-        };
-      }
-
-      const transcriptText = await transcriptResponse
-        .text()
-        .catch(() => "");
-      const payload = sessionBody as unknown as JudgeSessionPayload;
-
-      const exported = {
-        exportedAt: new Date().toISOString(),
-        sessionKey: key,
-        session: payload.session,
-        runtime: payload.runtime,
-        callState: payload.callState,
-        nodes: payload.nodes,
-        turns: payload.turns,
-        gates: payload.gates,
-        events: payload.events,
-        latency: payload.latency,
-        transcriptText,
-      };
-
-      const blob = new Blob([JSON.stringify(exported, null, 2)], {
+      const blob = new Blob([JSON.stringify(result.payload, null, 2)], {
         type: "application/json",
       });
       const objectUrl = URL.createObjectURL(blob);
@@ -815,7 +856,45 @@ export function useLiveJudgeDashboard(
     } catch {
       return { ok: false, message: "Export failed." };
     }
-  }, [appendAudit, mode, sessionKey, startCooldown]);
+  }, [buildExportPayload, mode, sessionKey]);
+
+  /**
+   * Fetches the same dossier payload without downloading it. On any failure the
+   * previous preview is dropped, so a stale or sample payload never renders.
+   */
+  const previewJson = useCallback(async (): Promise<DashboardActionResult> => {
+    const key = sessionKey;
+    if (!key || mode === "sample" || accessStatus !== "ok") {
+      setExportPreview(null);
+      return {
+        ok: false,
+        message:
+          accessStatus === "ok"
+            ? NO_LIVE_SESSION
+            : "Session access is required to preview JSON.",
+      };
+    }
+
+    const result = await buildExportPayload(key);
+    if (!result.ok) {
+      setExportPreview(null);
+      return { ok: false, message: result.message };
+    }
+
+    if (!mountedRef.current) {
+      return { ok: false, message: "Export failed." };
+    }
+
+    setExportPreview(result.payload);
+    return {
+      ok: true,
+      message: "JSON preview ready. This is the exact payload Export JSON downloads.",
+    };
+  }, [accessStatus, buildExportPayload, mode, sessionKey]);
+
+  const clearExportPreview = useCallback((): void => {
+    setExportPreview(null);
+  }, []);
 
   /**
    * Browser owners and judge-key holders both reach `ok`: the auth guard only
@@ -846,5 +925,8 @@ export function useLiveJudgeDashboard(
     resetMemory,
     triggerCallback,
     exportJson,
+    exportPreview,
+    previewJson,
+    clearExportPreview,
   };
 }
