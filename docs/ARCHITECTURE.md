@@ -2,18 +2,19 @@
 
 Status: authoritative for the initial spine sprint. Read this before editing code.
 
-Product source of truth: `docs/PRD.md` (v2.2). If this document and the PRD disagree,
+Product source of truth: `docs/PRD.md` (v2.3). If this document and the PRD disagree,
 the PRD wins and this document is fixed.
 
 ## 1. Product decisions
 
-- **D1. Two public surfaces.** `/` is the immersive experience: one dominant
-  `Pick Up` action, chapter rail, live telemetry, and `?judge=1` support. The
-  full marketing page lives at `/about` so the PRD's "public URL stays clean"
-  rule holds while the landing kit is preserved.
-- **D2. Judge mode is a mode, not a route.** `/?judge=1` mounts the Judge panel.
-  `/judge` permanently redirects to `/?judge=1` for backwards compatibility with
-  the existing design kit links.
+- **D1 (superseded by D12). IA v2.3.** `/` is the Switchboard Editorial landing
+  page, the public marketing entry. `/call` is the voice call experience and the
+  product itself. `/judge` is the Live Judge Dashboard. `/about` permanently
+  redirects to `/`; `/?judge=1` permanently redirects to `/judge`. `/lab/*` is
+  `noindex` and not part of the product. `ExperienceHome` is retired from the
+  public route.
+- **D2 (superseded by D12). Judge mode is a dedicated workspace.** The dashboard
+  lives at `/judge`; old `/?judge=1` links permanently redirect there.
 - **D3. One content schema.** `src/content/offbyone-landing.en.json` is the only
   landing content file. The hero reads `theArc.chapters`; the duplicate
   `offbyone-hero.en.json` is retired.
@@ -24,6 +25,9 @@ the PRD wins and this document is fixed.
 - **D6. Simulation first.** With no provider credentials the app must build, run,
   and demonstrate the full state machine locally. Real Twilio/Gemini/ElevenLabs
   adapters activate when their env vars exist.
+- **D13. Dashboard data policy.** The dashboard polls `/api/judge/session` every
+  2.5 seconds and reads `call_state`. With no live session it renders sample data
+  behind a visible SAMPLE badge. Unmeasured metrics read "not measured".
 
 ## 2. Stack
 
@@ -44,10 +48,11 @@ src/
   app/
     layout.tsx                 app shell, fonts, metadata
     globals.css                Tailwind + design tokens + logo motion
-    page.tsx                   immersive experience, ?judge=1
-    about/page.tsx             full marketing landing
+    page.tsx                   Switchboard editorial landing
+    about/page.tsx             permanent redirect to /
     call/page.tsx              browser voice experience
-    judge/page.tsx             redirect to /?judge=1
+    judge/page.tsx             Live Judge Dashboard
+    lab/                       internal design experiments, noindex
     twiml/voice/route.ts       POST /twiml/voice
     twiml/after/route.ts       POST /twiml/after
     api/session/reset/route.ts POST /api/session/reset
@@ -55,7 +60,9 @@ src/
     api/judge/session/route.ts GET  /api/judge/session
     api/judge/seed/route.ts    POST /api/judge/seed
     api/judge/callback/route.ts POST /api/judge/callback
-  components/                  landing kit ports + CallExperience + JudgePanel
+  components/                  landing ports + CallExperience + JudgePanel
+    dashboard/                 /judge panels, transcript, graph, telemetry
+    landing/switchboard/       Switchboard editorial landing
   content/                     canonical landing JSON
   lib/
     types.ts                   shared contracts (do not fork)
@@ -64,6 +71,7 @@ src/
     schema.sql                 DDL
     state-machine.ts           chapters, gates, trust, endings
     telemetry.ts               p50/p95 window + JSONL
+    dashboard-adapter.ts       payload -> dashboard view models + sample
   server/
     relay.ts                   WebSocket bridge
     llm.ts                     streaming LLM adapter
@@ -243,6 +251,13 @@ Standalone WebSocket server. Protocol:
 
 ### 4.9 HTTP routes
 
+- `GET /`: renders the Switchboard editorial landing page.
+- `GET /about`: issues a 308 permanent redirect to `/`.
+- `GET /judge`: renders the Live Judge Dashboard; optional `?session=` or
+  `?key=` selects a session.
+- `GET /?judge=1`: issues a 308 permanent redirect to `/judge` and preserves
+  `session`/`key` for old links.
+- `/lab/*`: internal design experiments, `noindex`, excluded from the product.
 - `POST /twiml/voice`: returns `text/xml` TwiML with operator pre-roll, CC0
   ringback `<Play>`, and `<ConversationRelay>` using the session's chapter
   config. Query `session` optional. Every `&` must be `&amp;`.
@@ -251,12 +266,28 @@ Standalone WebSocket server. Protocol:
   Returns `501` with a JSON explanation when Twilio is not configured.
 - `POST /api/session/reset`: body `{ sessionKey }`, wipes the session and
   returns `{ ok: true, session }`.
-- `GET /api/judge/session?key=...`: returns `JudgeSessionPayload`.
+- `GET /api/judge/session?key=...`: returns `JudgeSessionPayload` with
+  `session`, `nodes`, `turns`, `gates`, `events`, `latency`, `judgeMode`,
+  `runtime`, and `callState`.
 - `POST /api/judge/seed`: body `{ sessionKey, chapter, variant }`.
 - `POST /api/judge/callback`: body `{ sessionKey }`; places a Twilio call to
   `client:web_<uuid>`. Requires `JUDGE_PIN` header when configured.
 
 All JSON routes validate input with `zod` and never leak secrets.
+
+### 4.10 Dashboard module
+
+- `src/components/dashboard/*` owns the `/judge` UI: transcript, memory graph,
+  trust meter and gates, latency, projected Call 5 branch, and relay status.
+  `JudgeDashboardPage` is the route entry point.
+- `src/lib/dashboard-adapter.ts` maps `JudgeSessionPayload` (including
+  `runtime` and `callState`) into dashboard view models and owns the labelled
+  sample state used when no live session exists.
+- `call_state` is one row per session: `session_key`, `active`, `started_at`,
+  `updated_at`, and `last_event`. The relay updates it on call start and end.
+- The page polls `/api/judge/session` every 2.5 seconds. On a missing or inactive
+  session it renders sample data behind a visible SAMPLE badge; it does not
+  present sample values as live.
 
 ## 5. Design system rules
 
@@ -279,7 +310,8 @@ See `.env.example`. `SIMULATION_MODE=1` makes every provider optional.
 ## 7. Definition of done for this scaffold
 
 - `npm install`, `npm run typecheck`, `npm test`, `npm run build` pass.
-- `npm run dev` serves `/`, `/about`, `/call`, `/?judge=1`, `/judge`.
+- `npm run dev` serves `/`, `/call`, and `/judge`; `/about` and `/?judge=1`
+  return permanent redirects.
 - With `SIMULATION_MODE=1`, `POST /twiml/voice` returns valid XML, reset and
   judge seed endpoints work, and the relay answers a scripted prompt.
 - No secrets in the repo; `.env.example` documents every variable.

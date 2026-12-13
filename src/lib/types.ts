@@ -212,6 +212,24 @@ export type RelayOutbound = RelayTextMessage | RelayEndMessage;
 
 export type JudgeSeedVariant = "default" | "high_trust" | "low_trust";
 
+/** Live call lifecycle for the judge dashboard, one row per session. */
+export interface CallStateRecord {
+  sessionKey: string;
+  active: boolean;
+  startedAt: string | null;
+  updatedAt: string;
+  lastEvent: string | null;
+}
+
+/** Truthful runtime facts so the dashboard can label simulated vs live calls. */
+export interface DashboardRuntimeInfo {
+  llmMode: "gemini" | "openai" | "mock";
+  ttsProvider: string;
+  twilioConfigured: boolean;
+  relayConfigured: boolean;
+  simulated: boolean;
+}
+
 export interface JudgeSessionPayload {
   session: SessionRecord;
   nodes: MemoryNode[];
@@ -220,4 +238,6 @@ export interface JudgeSessionPayload {
   events: JudgeEvent[];
   latency: LatencyStats;
   judgeMode: boolean;
+  runtime: DashboardRuntimeInfo;
+  callState: CallStateRecord | null;
 }

@@ -1,6 +1,6 @@
 # PRD - Off by One
 
-**Status:** v2.2 - Canonical build PRD (supersedes v2.1)
+**Status:** v2.3 - Canonical build PRD (supersedes v2.2)
 **Repository:** `off-by-one`
 **Owner:** (Your Name / Handle)
 **Track:** Track 2 - The Voice-First NPC
@@ -13,6 +13,8 @@
 ---
 
 ## 0. Changelog
+
+**v2.3 (IA)** - Information architecture: `/` is the Switchboard landing, `/call` is the call experience, and `/judge` is the Live Judge Dashboard. `/about` permanently redirects to `/`, and `/?judge=1` permanently redirects to `/judge`. Requirements in sections 4 through 13 are unchanged.
 
 **v2.2** completes sections 6.2 through 13 (the previous source file was truncated at 6.1), fixes formatting defects (Markdown autolinks inside the TwiML block, three stray code fences, a trailing chat artifact), and aligns the milestone and acceptance wording. No product decisions changed from v2.1.
 
@@ -183,9 +185,9 @@ Every turn logs stage timestamps to `metrics.jsonl` and streams rolling p50/p95 
 
 ---
 
-## 7. Judge Mode (`?judge=1`)
+## 7. Judge Mode (`/judge`)
 
-The public URL (`/`) stays clean and immersive (dark landline aesthetic, single **Pick Up - Off by One** button). Adding `?judge=1` unlocks the live engineering telemetry panel beside the phone UI:
+The public entry point `/` is the Switchboard Editorial landing page. The immersive call experience lives at `/call`: dark landline aesthetic, a single **Pick Up - Off by One** button, and the live phone UI. The dedicated judge workspace lives at `/judge` and shows live engineering telemetry. `/about` permanently redirects to `/`, and `/?judge=1` permanently redirects to `/judge`, so older links keep working. The dashboard shows:
 
 * **Chapter Jump Buttons (1-5):** Pre-seeds the SQLite graph to each chapter's exact entry state in one click (including a preset High-Trust vs. Low-Trust toggle for Call 5).
 * **`Trigger Callback (5s)`:** Fires a real Twilio incoming call directly to the browser (`client:web_<uuid>`) in 5 seconds instead of the public ~90-second delay.

@@ -12,6 +12,7 @@ import { SCHEMA_SQL } from "./schema";
 import { CHAPTER_CONFIG, gatesFor, judgePreset } from "./state-machine";
 import type {
   ActiveConfig,
+  CallStateRecord,
   ChapterNumber,
   EndingBranch,
   JudgeEvent,
@@ -67,6 +68,14 @@ interface JudgeEventRow {
   type: string;
   detail: string;
   created_at: string;
+}
+
+interface CallStateRow {
+  session_key: string;
+  active: number;
+  started_at: string | null;
+  updated_at: string;
+  last_event: string | null;
 }
 
 const ZERO_FLAGS: SessionFlags = {
@@ -157,6 +166,16 @@ function rowToEvent(row: JudgeEventRow): JudgeEvent {
     type: row.type,
     detail: row.detail,
     createdAt: row.created_at,
+  };
+}
+
+function rowToCallState(row: CallStateRow): CallStateRecord {
+  return {
+    sessionKey: row.session_key,
+    active: row.active !== 0,
+    startedAt: row.started_at,
+    updatedAt: row.updated_at,
+    lastEvent: row.last_event,
   };
 }
 
@@ -402,6 +421,69 @@ export function listEvents(sessionKey: string, limit = 50): JudgeEvent[] {
   return rows.map(rowToEvent).reverse();
 }
 
+export function getCallState(sessionKey: string): CallStateRecord | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT * FROM call_state WHERE session_key = ?")
+    .get(sessionKey) as CallStateRow | undefined;
+  return row ? rowToCallState(row) : null;
+}
+
+/**
+ * Upsert the live call state for a session.
+ *
+ * Starting a call keeps the original start when it already exists so the
+ * dashboard timer stays honest across reconnects. Ending a call freezes the
+ * start time (or leaves it null when the call never started) so the last
+ * duration remains readable.
+ */
+export function setCallState(
+  sessionKey: string,
+  active: boolean,
+  event: string,
+  startedAt: string | null = null,
+): void {
+  const db = getDb();
+  const timestamp = nowIso();
+  const existing = getCallState(sessionKey);
+  const start = active
+    ? startedAt ?? existing?.startedAt ?? timestamp
+    : existing?.startedAt ?? null;
+
+  db.prepare(
+    `INSERT INTO call_state (session_key, active, started_at, updated_at, last_event)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(session_key) DO UPDATE SET
+       active = excluded.active,
+       started_at = excluded.started_at,
+       updated_at = excluded.updated_at,
+       last_event = excluded.last_event`,
+  ).run(sessionKey, active ? 1 : 0, start, timestamp, event);
+}
+
+/**
+ * Heartbeat-style update: marks the session active only when it has no row,
+ * then refreshes the timestamp and event without changing `active`.
+ */
+export function touchCallState(sessionKey: string, event: string): void {
+  const db = getDb();
+  const timestamp = nowIso();
+
+  db.prepare(
+    `INSERT INTO call_state (session_key, active, started_at, updated_at, last_event)
+     VALUES (?, 1, ?, ?, ?)
+     ON CONFLICT(session_key) DO UPDATE SET
+       started_at = COALESCE(call_state.started_at, excluded.started_at),
+       updated_at = excluded.updated_at,
+       last_event = excluded.last_event`,
+  ).run(sessionKey, timestamp, timestamp, event);
+}
+
+export function clearCallState(sessionKey: string): void {
+  const db = getDb();
+  db.prepare("DELETE FROM call_state WHERE session_key = ?").run(sessionKey);
+}
+
 export function resetSession(sessionKey: string): void {
   const db = getDb();
   const existing = getSession(sessionKey);
@@ -412,6 +494,7 @@ export function resetSession(sessionKey: string): void {
     db.prepare("DELETE FROM memory_nodes WHERE session_key = ?").run(sessionKey);
     db.prepare("DELETE FROM turns WHERE session_key = ?").run(sessionKey);
     db.prepare("DELETE FROM judge_events WHERE session_key = ?").run(sessionKey);
+    db.prepare("DELETE FROM call_state WHERE session_key = ?").run(sessionKey);
     db.prepare(
       `UPDATE sessions SET
          chapter = 1,
@@ -508,6 +591,7 @@ export function seedChapter(
     db.prepare("DELETE FROM memory_nodes WHERE session_key = ?").run(sessionKey);
     db.prepare("DELETE FROM turns WHERE session_key = ?").run(sessionKey);
     db.prepare("DELETE FROM judge_events WHERE session_key = ?").run(sessionKey);
+    db.prepare("DELETE FROM call_state WHERE session_key = ?").run(sessionKey);
 
     db.prepare(
       `UPDATE sessions SET

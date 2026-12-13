@@ -174,3 +174,41 @@ body {
     animation: none !important;
   }
 }
+
+/* Off by One: Live Judge Dashboard surfaces (dashboard-only classes). */
+.obo-dashboard-grid {
+  background-color: #111417;
+  background-image: url("/assets/svg/obsidian-hairline-grid.svg");
+  background-repeat: repeat;
+  background-size: 96px 96px;
+  background-position: 0 0;
+}
+
+.obo-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #262C33 #111417;
+}
+
+.obo-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.obo-scroll::-webkit-scrollbar-track {
+  background: #111417;
+}
+
+.obo-scroll::-webkit-scrollbar-thumb {
+  background: #262C33;
+}
+
+.obo-scroll::-webkit-scrollbar-thumb:hover {
+  background: #55616D;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .obo-anim-bar {
+    transition: none !important;
+    animation: none !important;
+  }
+}

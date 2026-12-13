@@ -1,12 +1,5 @@
-import type { Metadata } from "next";
-import landing from "@/content/offbyone-landing.en.json";
-import LandingPageShell from "@/components/LandingPageShell";
-
-export const metadata: Metadata = {
-  title: landing.meta.pageTitle,
-  description: landing.meta.pageDescription,
-};
+import { permanentRedirect } from "next/navigation";
 
 export default function AboutPage() {
-  return <LandingPageShell />;
+  permanentRedirect("/");
 }

@@ -202,8 +202,8 @@ grant for `client:web_<uuid>`; the relay reads the same session key.
 
 1. Open `https://off-by-one.fly.dev/`.
 2. Press **Pick Up** and speak one line.
-3. Open `https://off-by-one.fly.dev/?judge=1` and confirm the transcript and
-   memory nodes update within a couple of seconds.
+3. Open `https://off-by-one.fly.dev/judge` and confirm the dashboard panels,
+   including the transcript and memory nodes, update within a couple of seconds.
 4. Call the PSTN number from a phone and confirm Mira answers with the chapter
    opening line.
 
@@ -369,7 +369,7 @@ The copy happens while Next and the relay still hold the old file, so do this
 outside a judging or demo window. The restart is what makes the restore take
 effect. Check `/api/health` and one judge session before announcing recovery.
 If the volume itself is lost, create a new volume and reseed chapters from the
-judge panel; judge presets are reproducible even when memories are not.
+judge dashboard; judge presets are reproducible even when memories are not.
 
 ---
 
@@ -455,7 +455,7 @@ Then redeploy and repeat sections 7 and 9.
 ## 17. Pre-judging checklist
 
 - [ ] `https://<app>.fly.dev/api/health` returns 200 with `db: "ok"`.
-- [ ] `/` loads, Pick Up starts a call, and `?judge=1` shows live updates.
+- [ ] `/` loads, `/call` starts a call, and `/judge` shows live updates.
 - [ ] PSTN number answers and reaches `/twiml/voice`.
 - [ ] `wss://<app>.fly.dev/ws?role=judge` returns the `hello` frame.
 - [ ] `JUDGE_PIN` is set and a callback without it is rejected.

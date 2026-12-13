@@ -153,7 +153,7 @@ of inputs and does not throw on different lengths.
 
 | Route | Who can call it | Control | Status |
 | --- | --- | --- | --- |
-| `GET /` and `/?judge=1` | Public | None | implemented |
+| `GET /` (landing), `GET /call` (product), `GET /judge` (dashboard, noindex); `/about` redirects to `/` and `/?judge=1` redirects to `/judge` | Public | None | implemented |
 | `GET /api/twilio/token` | Public, any `web_` identity | Identity regex only | implemented, risky |
 | `POST /twiml/voice` | Twilio and anyone who knows the URL | None | implemented |
 | `POST /twiml/after` | Twilio and anyone who knows the URL | None | implemented |

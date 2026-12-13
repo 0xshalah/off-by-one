@@ -29,6 +29,8 @@ import {
   listRecentTurns,
   recordEvent,
   saveSession,
+  setCallState,
+  touchCallState,
 } from "../lib/db";
 import {
   advanceIfEligible,
@@ -128,6 +130,31 @@ function log(message: string): void {
   console.log(`[relay] ${message}`);
 }
 
+/**
+ * Live call state is dashboard telemetry: a storage failure must never
+ * interrupt or fail the phone call.
+ */
+function safeSetCallState(
+  sessionKey: string,
+  active: boolean,
+  event: string,
+  startedAt: string | null = null,
+): void {
+  try {
+    setCallState(sessionKey, active, event, startedAt);
+  } catch {
+    // call state is best effort
+  }
+}
+
+function safeTouchCallState(sessionKey: string, event: string): void {
+  try {
+    touchCallState(sessionKey, event);
+  } catch {
+    // call state is best effort
+  }
+}
+
 function resolveSessionKey(setup: {
   customParameters?: Record<string, string>;
   from?: string;
@@ -188,6 +215,7 @@ function armSilence(state: CallState, socket: WebSocket): void {
     if (state.closed) return;
     if (state.silenceStrikes === 0) {
       state.silenceStrikes = 1;
+      safeTouchCallState(state.sessionKey, "silence_nudge");
       sendSpoken(state, socket, pickStallLine(state.chapter, 0), true);
       armSilence(state, socket);
       return;
@@ -196,6 +224,7 @@ function armSilence(state: CallState, socket: WebSocket): void {
     const line = "I will let you go, then. Take care of yourself. Goodnight.";
     sendSpoken(state, socket, line, true);
     emitEvent(state.sessionKey, "call_silence_hangup", "second consecutive 8s silence");
+    safeSetCallState(state.sessionKey, false, "silence_hangup");
     sendEnd(socket);
     closeCall(state, socket, 800);
   }, SILENCE_MS);
@@ -209,6 +238,7 @@ function cleanupCall(state: CallState): void {
   disarmSilence(state);
   state.capWarningTimer = clearTimer(state.capWarningTimer);
   state.capEndTimer = clearTimer(state.capEndTimer);
+  safeSetCallState(state.sessionKey, false, "closed");
 }
 
 function closeCall(state: CallState, socket: WebSocket, delayMs: number): void {
@@ -263,6 +293,7 @@ function armCallCap(state: CallState, socket: WebSocket): void {
   state.capWarningTimer = setTimeout(() => {
     if (state.closed) return;
     haltStream(state);
+    safeTouchCallState(state.sessionKey, "cap_warning");
     sendSpoken(
       state,
       socket,
@@ -279,6 +310,7 @@ function armCallCap(state: CallState, socket: WebSocket): void {
     const line = signOffLine(state.session);
     sendSpoken(state, socket, line, true);
     emitEvent(state.sessionKey, "call_capped", "6 minute cap reached");
+    safeSetCallState(state.sessionKey, false, "call_capped");
     sendEnd(socket);
     closeCall(state, socket, 1_000);
   }, CAP_END_MS);
@@ -397,6 +429,7 @@ async function handleSetup(socket: WebSocket, inbound: RelayInbound, urlSession:
   if (state) cleanupCall(state);
 
   const session = getOrCreateSession(sessionKey);
+  safeSetCallState(sessionKey, true, "setup", new Date().toISOString());
   state = {
     sessionKey,
     session,
@@ -453,6 +486,8 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
     // keep speaking even if the transcript write fails
   }
 
+  safeTouchCallState(state.sessionKey, "prompt");
+
   const nodes = listMemoryNodes(state.sessionKey);
   const recentTurns = listRecentTurns(state.sessionKey, 12);
   const system = buildSystemPrompt({
@@ -494,6 +529,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
     sendText(socket, "", true);
     const totalTurnMs = Date.now() - startedAt;
     persistMiraTurn(state, full, ttftMs, totalTurnMs);
+    safeTouchCallState(state.sessionKey, "reply");
     if (state.chapter === 5) markEndingDelivered(state);
 
     try {
@@ -520,6 +556,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
     sendText(socket, line, true);
     persistMiraTurn(state, line, null, null);
     emitEvent(state.sessionKey, "relay_error", "reply stream failed, stall line used");
+    safeTouchCallState(state.sessionKey, "relay_error");
     armSilence(state, socket);
   } finally {
     if (state.abort === controller) state.abort = null;
@@ -548,6 +585,7 @@ function handleErrorEvent(socket: WebSocket): void {
     state.errorCount += 1;
     sendSpoken(state, socket, line, true);
     emitEvent(state.sessionKey, "relay_error", "Conversation Relay reported an error");
+    safeTouchCallState(state.sessionKey, "relay_error");
     armSilence(state, socket);
   } else {
     sendText(socket, line, true);

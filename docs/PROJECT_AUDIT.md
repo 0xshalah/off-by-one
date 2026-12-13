@@ -20,8 +20,8 @@
 
 | Path | Type | Size / count | Notes |
 | --- | --- | --- | --- |
-| `docs/ARCHITECTURE.md` | file | 11,625 B | v0.1 module contracts and decisions D1-D6. |
-| `docs/PRD.md` | file | canonical PRD v2.2 | Completed from the truncated source; see section 5. |
+| `docs/ARCHITECTURE.md` | file | 11,625 B | v0.1 module contracts and decisions D1-D13. |
+| `docs/PRD.md` | file | canonical PRD v2.3 | Completed from the truncated source; see section 5. |
 | `perbaikan prd - full prd.md` | file | 295 lines | Source PRD dump. Contains formatting defects and a trailing chat artifact. Not shipped. |
 | root `PRD*.md` (old file, filename contains a typographic dash) | file | 127 lines | Old truncated PRD. Stops mid-TwiML inside section 6.1. Not shipped. |
 | `LICENSE` | file | MIT | Present at repo root; still needs the GitHub About panel check. |
@@ -65,7 +65,7 @@ The v0.1 scaffold landed during this audit. The current tree contains:
 
 | Area | Files | State |
 | --- | --- | --- |
-| `src/app/` | `page.tsx`, `about/page.tsx`, `call/page.tsx`, `judge/page.tsx`, `layout.tsx`, `globals.css`, `api/*` routes | Routes render; `/judge` redirects; `/?judge=1` parsed in `page.tsx`; judge, reset, token, and TwiML endpoints exist. |
+| `src/app/` | `page.tsx`, `about/page.tsx`, `call/page.tsx`, `judge/page.tsx`, `lab/*`, `layout.tsx`, `globals.css`, `api/*` routes | Routes render; `/` is the Switchboard landing, `/judge` is the dashboard, `/about` and `/?judge=1` redirect; judge, reset, token, and TwiML endpoints exist. |
 | `src/components/` | 10 files including `ExperienceHome`, `CallExperience`, `JudgePanel`, the five landing sections, `OffByOneHero`, `OffByOneLogo` | Kit ports with several audit defects already fixed; see statuses below. |
 | `src/lib/` | `config.ts`, `db.ts`, `schema.sql`, `state-machine.ts`, `telemetry.ts`, `types.ts`, two tests | Schema includes `flags_json`; state machine matches PRD gates. |
 | `src/server/` | `relay.ts`, `extraction.ts`, `llm.ts`, `prompts.ts` | Relay, streaming LLM, and extraction sidecar are present. |
@@ -162,7 +162,7 @@ Statuses in this document were checked against both the kit source and the scaff
 | P2 | Judge entry point | Section 7: `?judge=1` on `/`. | Landing links to `/judge` (`offbyone-landing.en.json:291,359`). | `fixed in v0.1 scaffold` |
 | P3 | Root route | Section 7: `/` stays immersive with a single Pick Up button. | `LandingPageShell.tsx` is a full five-section marketing page intended for `/`. | `fixed in v0.1 scaffold` |
 | P4 | Transcript export format | Section 7: `Export Transcript (.txt)`. | JSON label (`offbyone-landing.en.json:293`). | `fixed in v0.1 scaffold` |
-| P5 | Sample telemetry | Section 6.4: p50 ~850 ms total, p95 < 1500 ms. | Judge View shows p95 842 ms and p50 540 ms as if measured (`offbyone-landing.en.json:261-285`). | `decision needed` |
+| P5 | Sample telemetry | Section 6.4: p50 ~850 ms total, p95 < 1500 ms. | Judge View shows p95 842 ms and p50 540 ms as if measured (`offbyone-landing.en.json:261-285`). | `mitigated: SAMPLE badge until telemetry is real (D13)` |
 | P6 | `flags_json` column | Section 5 schema list omits it. | v0.1 scaffold stores gate state in `flags_json`. | `fixed in v0.1 scaffold` (deviation justified in `docs/DECISIONS.md` D7) |
 
 ---
@@ -173,7 +173,7 @@ Statuses in this document were checked against both the kit source and the scaff
 
 | ID | Action | Evidence to close |
 | --- | --- | --- |
-| P0-1 | Make `/` the immersive experience and move the marketing page to `/about`. | Routes render as specified; `/judge` redirects to `/?judge=1`. |
+| P0-1 | Superseded by D12: `/` is the Switchboard landing, `/call` is the product, `/judge` is the dashboard. | Routes render as specified; `/about` and `/?judge=1` redirect. |
 | P0-2 | Retire `offbyone-hero.en.json`; one canonical `offbyone-landing.en.json` under `src/content/`. | Only one content JSON exists in `src/`; hero reads `theArc.chapters`. |
 | P0-3 | Ship a working TwiML handler with valid XML. | `POST /twiml/voice` returns parseable XML; no Markdown autolinks; every `&` is `&amp;`. |
 | P0-4 | Wire the hero and judge controls or remove them. | `Call by Phone` either starts a call or is gone; `Download Session Log` downloads the `.txt`; reset awaits the API and reports the real result. |
@@ -224,13 +224,29 @@ Closed after the scaffold and the four build waves:
   returns 200 with `db: ok`.
 - Tests: 128 passing across unit, prompt, route, relay, and maintenance suites.
 
-Still open: kit asset hygiene (L9-L11, H5-H6), sample telemetry decision (L12),
+Still open: kit asset hygiene (L9-L11, H5-H6), sample telemetry instrumentation (L12),
 live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN callback panel, global
 50 calls/day cap, Twilio webhook signature validation, and a measured p95.
 
+### 6.2 Dashboard and IA (IA v2.3)
+
+- The Live Judge Dashboard now lives at `/judge`. `/` is the Switchboard landing,
+  `/call` is the call experience, and `/about` and `/?judge=1` are permanent
+  redirects to `/` and `/judge`.
+- D12 supersedes the P0-1 route mapping. P0-1 stays closed for the old IA; the
+  new route contract is recorded in `docs/DECISIONS.md` D12.
+- P0-7 (sample telemetry presented as live) is mitigated, not closed: the
+  dashboard is wired to `/api/judge/session` with 2.5-second polling and a sample
+  fallback, and sample data carries a visible SAMPLE badge until real telemetry
+  is wired.
+- This note does not change the live-provider verification items (G1-G5): real
+  Twilio, Gemini, and ElevenLabs calls remain unverified.
+- Historical kit-audit rows (L13, H3, H4, P2) keep their v0.1 wording; D12 is the
+  current route contract.
+
 ## 7. Definition of done
 
-- [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/about`, `/call`, `/?judge=1`, and `/judge` (redirect).
+- [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/call`, and `/judge`; `/about` and `/?judge=1` return permanent redirects.
 - [ ] Only one landing content JSON exists in `src/content/`, and no component imports `offbyone-hero.en.json`.
 - [ ] `POST /twiml/voice` returns valid XML with plain URLs and escaped ampersands.
 - [ ] No dead controls: every button in the hero, judge panel, and footer either works or is removed.

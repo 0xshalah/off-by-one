@@ -13,7 +13,7 @@ Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 | Item | Value |
 | --- | --- |
 | Web app | `https://<your-domain>` - TODO: add deployed URL |
-| Judge mode | `https://<your-domain>/?judge=1` |
+| Judge mode | `https://<your-domain>/judge` (old `/?judge=1` links redirect) |
 | PSTN number | `+1 <your-twilio-number>` - TODO: add live number |
 | Judge PIN | `JUDGE_PIN` - TODO: provide the PIN in the Devpost testing instructions |
 
@@ -36,7 +36,7 @@ npm run build        # production build check
 
 On Windows PowerShell, use `Copy-Item .env.example .env.local` instead of `cp`.
 
-Run `npm run dev` and `npm run relay` side by side in two terminals; run `npm test` and `npm run build` in a third. Then open `http://localhost:3000/?judge=1` and press **Pick Up**. With the default `SIMULATION_MODE=1`, this works with no Twilio, LLM, or TTS account.
+Run `npm run dev` and `npm run relay` side by side in two terminals; run `npm test` and `npm run build` in a third. Then open `http://localhost:3000/` for the landing, `http://localhost:3000/call` to start a call, and `http://localhost:3000/judge` for the dashboard. With the default `SIMULATION_MODE=1`, this works with no Twilio, LLM, or TTS account.
 
 ### Relay smoke test
 
@@ -57,7 +57,7 @@ Simulation mode swaps every external provider for a deterministic local adapter:
 - the Twilio leg is replaced by an in-process loop that exercises the same relay protocol;
 - latency samples are synthetic but flow through the same telemetry code path.
 
-The state machine, SQLite memory graph, trust math, gates, endings, reset, and judge panel are the real implementations. Set `SIMULATION_MODE=0` and fill in the provider keys in `.env.local` to use live Twilio, Gemini, and ElevenLabs.
+The state machine, SQLite memory graph, trust math, gates, endings, reset, and judge dashboard are the real implementations. Set `SIMULATION_MODE=0` and fill in the provider keys in `.env.local` to use live Twilio, Gemini, and ElevenLabs.
 
 ---
 
@@ -67,7 +67,7 @@ The state machine, SQLite memory graph, trust math, gates, endings, reset, and j
 | --- | --- | --- |
 | Five-call arc, gates, trust, endings | Yes - deterministic server code | - |
 | Memory graph and session isolation | Yes - SQLite with WAL | - |
-| Judge panel, chapter seeding, reset | Yes - reads and writes the local graph | - |
+| Judge dashboard, chapter seeding, reset | Yes - reads and writes the local graph | - |
 | Browser voice call | Twilio Voice JS SDK when configured | In-process mock leg under `SIMULATION_MODE=1` |
 | PSTN inbound number | Twilio number when provisioned | Not simulated |
 | Outbound callback | Twilio REST call when configured | Scripted local callback in simulation |
@@ -83,17 +83,17 @@ The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/` | GET | Immersive experience: one `Pick Up` action, chapter rail, live telemetry. |
-| `/about` | GET | Full marketing landing page. |
-| `/call` | GET | Browser voice experience using the Voice JS SDK. |
-| `/?judge=1` | GET | Same experience plus the live Judge panel. |
-| `/judge` | GET | Permanent redirect to `/?judge=1` for old links. |
+| `/` | GET | Switchboard Editorial landing page: public marketing entry. |
+| `/call` | GET | Browser voice call experience using the Voice JS SDK. |
+| `/judge` | GET | Live Judge Dashboard: transcript, memory graph, trust and gates, latency, projected branch, relay status. |
+| `/about` | GET | Permanent redirect (308) to `/`. |
+| `/?judge=1` | GET | Permanent redirect (308) to `/judge` for old links. |
 | `/twiml/voice` | POST | Operator pre-roll, CC0 ringback, `<ConversationRelay>` handoff. |
 | `/twiml/after` | POST | Failover `<Connect>` with `ttsProvider="Google"`. |
 | `/api/twilio/token` | GET | Mints a Voice grant for `client:web_<uuid>`. Returns 501 without Twilio. |
 | `/api/session/reset` | POST | Wipes one session and returns the fresh record. |
 | `/api/session/transcript` | GET | Full plain text transcript for one session; 404 for unknown keys. |
-| `/api/judge/session` | GET | Session, nodes, turns, gates, events, latency. |
+| `/api/judge/session` | GET | Session, nodes, turns, gates, events, latency, runtime, callState. |
 | `/api/judge/seed` | POST | Seeds chapter 1-5, including high/low trust variants. |
 | `/api/judge/callback` | POST | Places the browser callback; PIN-gated for PSTN. |
 
@@ -128,10 +128,14 @@ The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every
                ^
                |  /api/judge/*, /api/session/reset
       Next.js UI
-      /  /about  /call  /?judge=1
+      /  /call  /judge
 ```
 
 The spoken reply never waits for a memory write. The fast path streams tokens to Twilio; the sidecar extracts structured facts, applies the trust delta, checks the hard gate, and pushes an event to the Judge panel.
+
+### Judge dashboard
+
+`/judge` is a dedicated workspace for judges. It shows the live transcript, the SQLite memory graph, the trust meter and chapter gates, turn latency, the projected Call 5 branch, and relay status. The page polls `/api/judge/session` every 2.5 seconds and reads the local SQLite graph and `call_state` row for the current session. If no live session exists, every panel carries a visible SAMPLE badge instead of presenting placeholder numbers as live. Old `/?judge=1` links permanently redirect here.
 
 ---
 
@@ -146,7 +150,7 @@ From PRD section 6.4. These are engineering benchmarks, not a promise about ever
 | TTS first byte (ElevenLabs Flash v2.5) | ~200 ms | 800 ms |
 | **Total first audio to caller** | **~850 ms** | **1,500 ms p95** |
 
-Every turn appends stage timestamps to `metrics.jsonl`; the Judge panel shows a rolling p50/p95 window.
+Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard shows a rolling p50/p95 window.
 
 ---
 
@@ -198,9 +202,9 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge panel shows a 
 |   |-- lib/                 types, config, db, schema.sql, state machine, telemetry
 |   `-- server/              relay.ts, llm.ts, extraction.ts, prompts.ts
 |-- docs/
-|   |-- PRD.md               canonical product requirements (v2.2)
+|   |-- PRD.md               canonical product requirements (v2.3)
 |   |-- ARCHITECTURE.md      module contracts
-|   |-- DECISIONS.md         decision log D1-D8 and open questions
+|   |-- DECISIONS.md         decision log D1-D13 and open questions
 |   `-- PROJECT_AUDIT.md     defects, priorities, definition of done
 |-- data/                    SQLite database and metrics.jsonl at runtime
 |-- off-by-one-brand-kit/    logo, icons, favicons, tokens, guidelines

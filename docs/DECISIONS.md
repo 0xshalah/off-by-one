@@ -10,6 +10,8 @@ Each entry records the decision, the context that forced it, the rationale, and 
 
 ## D1 - `/` is the immersive experience; `/about` is the marketing landing
 
+**Status:** superseded by D12 (IA v2.3). Kept for history.
+
 **Decision.** The root route `/` renders the immersive experience: a dark landline stage, one dominant `Pick Up` action, the chapter rail, live telemetry, and `?judge=1` support. The full five-section marketing page from the landing kit lives at `/about`.
 
 **Context.** PRD section 7 requires the public URL to "stay clean and immersive (dark landline aesthetic, single Pick Up button)". The landing kit was built as a five-section marketing page and assumed it would own `/`.
@@ -25,6 +27,8 @@ Each entry records the decision, the context that forced it, the rationale, and 
 ---
 
 ## D2 - Judge mode is `/?judge=1`; `/judge` redirects
+
+**Status:** superseded by D12 (IA v2.3); the redirect direction is reversed. Kept for history.
 
 **Decision.** Judge mode is a query parameter on the immersive route. `/judge` issues a permanent redirect to `/?judge=1`.
 
@@ -203,13 +207,56 @@ the panel payload.
 
 ---
 
+## D12 - IA v2.3: `/` is the landing, `/call` is the product, `/judge` is the dashboard
+
+**Decision.** The public information architecture is:
+
+- `/` - Switchboard Editorial landing page, the public marketing entry.
+- `/call` - the voice call experience, the product itself.
+- `/judge` - the Live Judge Dashboard, a dedicated judge workspace.
+- `/about` - permanent redirect (308) to `/`.
+- `/?judge=1` - permanent redirect (308) to `/judge`, so old links keep working.
+- `/lab/*` - internal design experiments, `noindex`, not part of the product.
+
+`ExperienceHome` (the old immersive root) is retired from the public route. Its call UI is available at `/call`.
+
+**Context.** D1 made `/` the immersive experience and `/about` the marketing landing, with judge mode as `/?judge=1` (D2). The Live Judge Dashboard needs a stable URL that a judge can open directly and keep in a second tab. A query parameter on the marketing root cannot serve that role cleanly, and the public entry should show the product story before the call.
+
+**Rationale.** A dedicated judge workspace needs a stable URL. The landing is the public entry. The call is the product. Redirects preserve old links and printed Devpost references.
+
+**Consequences.**
+- Supersedes D1 and reverses D2's redirect direction. Both stay in the log as historical decisions.
+- `/about` and `/?judge=1` must be server-side permanent redirects (308), not client-side pushes.
+- Internal links, the README quickstart, the demo script, and Devpost instructions use `/judge` and `/call`.
+- `/lab/*` is excluded from the product and must emit `noindex`.
+- Resolves the route portion of remediation P0-1; the telemetry portion remains P0-7.
+
+---
+
+## D13 - Dashboard data policy: live session first, labelled sample fallback
+
+**Decision.** The Live Judge Dashboard reads live data from `GET /api/judge/session` every 2.5 seconds, plus the `call_state` row for the active session. When no live session exists, the dashboard renders sample data behind a visible SAMPLE badge and never presents sample values as live. Reset, callback, and export controls report the real API result; there is no fake success. TTS first byte and relay jitter read "not measured" until they are instrumented.
+
+**Context.** Audit P0-7 and L12 flagged sample telemetry presented as live. A dashboard that invents success or latency numbers fails the honesty rule in the demo script and the Devpost real-vs-simulated block.
+
+**Rationale.** Judges need a dashboard that works before a call starts and still tells the truth. A labelled sample state is honest and useful; fabricated live values are neither.
+
+**Consequences.**
+- `call_state` stores one row per session with `active`, `started_at`, `updated_at`, and `last_event`.
+- `/api/judge/session` returns `runtime` and `callState` beside the existing session, nodes, turns, gates, events, and latency fields.
+- Every dashboard panel labels its source and shows SAMPLE whenever the session is absent or inactive.
+- Unmeasured metrics remain "not measured"; they are never replaced with synthetic live values.
+- P0-7 is mitigated by the badge until real first-byte and relay instrumentation ships.
+
+---
+
 ## Open questions
 
 These are unresolved and should be answered before the Jan 8 gate.
 
 1. **PSTN or browser first for judging?** The PRD lists browser callback as primary and a permanent PSTN number as required by the rules. Do we optimize the demo video and judge instructions for browser-to-browser (cheaper, more reliable) or for a real phone call (more visceral, more carrier risk)? Current lean: browser for the live demo, PSTN number visible and working for judges who prefer it.
 
-2. **Should `/` eventually merge the marketing hero?** The immersive root is right for judging, but it hides the craft of the landing page. Is a compact marketing strip above the phone stage worth the loss of the single-action focus? Current lean: no before submission; reconsider after judging.
+2. **Should `/` eventually merge the marketing hero?** **Closed by D12:** `/` is now the Switchboard landing and `/call` is the separate call experience. The old immersive root is retired from the public route.
 
 3. **Which ElevenLabs voice id?** The PRD locks the performance direction (understated North American female, mid-30s to early 40s, close-mic, slight rasp) but not a specific voice. We need one id for the demo and a documented fallback to Google Neural2. Audition at least three candidates against the Call 1 and Call 5 scripts.
 

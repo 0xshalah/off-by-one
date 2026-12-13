@@ -277,7 +277,7 @@ npx tsx -e "import {openDatabase} from './src/lib/db'; import {integrityCheck,da
 ```
 
 Expected: `integrity: ok`, plausible row counts, and no new `-wal` until the app
-writes. Then open `/?judge=1`, load a known session, place one test call, and
+writes. Then open `/judge`, load a known session, place one test call, and
 re-enable the number webhook. Record the restore time, the backup stamp, and any
 lost turns in the incident log.
 

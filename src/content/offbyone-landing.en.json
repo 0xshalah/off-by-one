@@ -21,7 +21,7 @@
       },
       {
         "label": "Judge View",
-        "href": "/?judge=1"
+        "href": "/judge"
       },
       {
         "label": "FAQ",
@@ -114,7 +114,7 @@
       "stack": "STACK: TWILIO CONVERSATION RELAY | GEMINI 2.5 FLASH | ELEVENLABS FLASH v2.5 | SQLITE (WAL)",
       "telemetry": "ISOLATION: CLIENT:WEB_UUID / E.164 | TRANSCRIPT TTL: 30 DAYS",
       "ctaLabel": "Inspect Judge View",
-      "ctaHref": "/?judge=1"
+      "ctaHref": "/judge"
     }
   },
   "theArc": {
@@ -221,7 +221,7 @@
     "footerMeta": "CHARACTER: MIRA HALVORSEN (41, ARCHIVIST) | OUTBOUND CALLBACK: CALL 02+ | POST-CALL 05: EPILOGUE VOICEMAIL + RESET MEMORY",
     "footerCta": {
       "label": "Inspect State Machine",
-      "href": "/?judge=1"
+      "href": "/judge"
     }
   },
   "judgeView": {
@@ -306,7 +306,7 @@
     },
     "actions": {
       "primaryLabel": "Open Live Judge Dashboard",
-      "primaryHref": "/?judge=1",
+      "primaryHref": "/judge",
       "resetLabel": "Reset Memory State",
       "downloadLabel": "Export Transcript (.txt)"
     },
@@ -375,7 +375,7 @@
     "technicalLinks": [
       {
         "label": "Live Judge Dashboard",
-        "href": "/?judge=1"
+        "href": "/judge"
       },
       {
         "label": "Five-Call State Machine",

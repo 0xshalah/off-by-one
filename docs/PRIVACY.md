@@ -164,8 +164,8 @@ should be kept for no more than 14 days and should never contain turn text.
 
 ### 5.1 Browser session
 
-1. Open `https://<app-domain>/?judge=1`.
-2. In the Judge panel, press **Reset Memory**.
+1. Open `https://<app-domain>/judge`.
+2. In the Judge dashboard, press **Reset Memory**.
 3. Confirm the chapter returns to 1 and trust returns to 10.
 
 The button calls `POST /api/session/reset` with the current session key.

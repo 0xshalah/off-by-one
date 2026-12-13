@@ -143,13 +143,13 @@ export default function ExperienceHome({ judgeMode = false }: ExperienceHomeProp
               About
             </a>
             <a
-              href="/about#the-arc"
+              href="/#calls"
               className="text-sm text-[#A6B0B9] transition-colors hover:text-[#EFECE6]"
             >
               The Arc
             </a>
             <a
-              href="/?judge=1"
+              href="/judge"
               aria-current={judgeMode ? "page" : undefined}
               className={`text-sm transition-colors hover:text-[#EFECE6] ${
                 judgeMode ? "text-[#E8845E]" : "text-[#A6B0B9]"

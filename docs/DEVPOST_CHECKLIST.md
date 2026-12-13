@@ -27,7 +27,7 @@ Fill every field. A missing field can reject the entry before a judge ever calls
 | Repository URL | `https://github.com/<owner>/off-by-one` | GitHub, public, MIT | placeholder |
 | Video URL | `https://youtu.be/<video-id>` | Public YouTube, 2:50 or less | placeholder |
 | Live app URL | `https://<app-domain>` | Deployment | placeholder |
-| Judge mode URL | `https://<app-domain>/?judge=1` | Deployment | placeholder |
+| Judge mode URL | `https://<app-domain>/judge` | Deployment | placeholder |
 | PSTN number | `+1 <number>` in E.164 or readable form | Twilio Console | placeholder |
 | Judge PIN | `<judge-pin>` | Hosting secret `JUDGE_PIN` | placeholder |
 | Testing instructions | See section 2 | This document | draft ready |
@@ -82,10 +82,11 @@ Keep this short and literal. Judges should not have to read the README to start.
 Off by One is a live voice experience. Two ways to try it:
 
 1. Browser (recommended, no phone number needed)
-Open https://<app-domain>/?judge=1 in Chrome or Edge on desktop.
+Open https://<app-domain>/call in Chrome or Edge on desktop.
 Allow microphone access. Press "Pick Up". You are in a live Twilio WebRTC call
-with Mira. The Judge panel on the right shows the memory graph, trust, chapter,
-and latency in real time.
+with Mira. Open https://<app-domain>/judge in a second tab for the dashboard:
+memory graph, trust, chapter, and latency in real time. Old /?judge=1 links
+redirect to /judge.
 
 2. Phone
 Call +1 <number>. You will hear a 2-second disclosure, then Mira answers.
@@ -314,7 +315,7 @@ in a row that the Devpost description claims.
 
 ### 8.1 Two hours before
 
-- [ ] Open the app logged out. Press Pick Up. Confirm a live call.
+- [ ] Open `/call` logged out. Press Pick Up. Confirm a live call.
 - [ ] Call the PSTN number from a phone that is not on the project Wi-Fi.
 - [ ] Trigger the browser callback with the PIN.
 - [ ] Confirm the video URL plays logged out, unmuted, and under 2:50.

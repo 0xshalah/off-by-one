@@ -64,9 +64,11 @@ browser and expect Mira to remember the caller. Use the callback rigs in 2.3 or
 
 ### 2.1 Recommended rig: phone browser plus laptop dashboard, same session
 
-1. On the phone, open `https://<app-domain>/?judge=1` in the browser. The Judge
-   panel shows the session key, for example `client:web_<uuid>`.
-2. On the laptop, open the same URL. In the browser devtools console, run:
+1. On the phone, open `https://<app-domain>/call` in the browser. The call UI
+   shows the session key, for example `client:web_<uuid>`. Old `/?judge=1`
+   links permanently redirect to `/judge`.
+2. On the laptop, open `https://<app-domain>/judge`. In the browser devtools
+   console, run:
 
 ```js
 localStorage.setItem("obo.sessionKey", "client:web_<uuid>");
@@ -96,7 +98,7 @@ duplicate tabs before recording.
 ### 2.2 If you use the laptop for the call
 
 Two tabs in the same browser profile share `localStorage` and therefore the same
-session. Tab A is the call UI, Tab B is `/?judge=1`. This is simpler and more
+session. Tab A is the call UI, Tab B is `/judge`. This is simpler and more
 reliable, but the phone is then a prop, not the device carrying the call. Do not
 claim "real phone call" if the audio comes from the laptop.
 
@@ -363,7 +365,7 @@ Run this every recording day, in this order.
 - [ ] Verify drop recovery only if you are shooting Beat 5. If the resume line is
       not implemented, choose Path B or Path C.
 - [ ] Confirm the two profiles for the split screen have different session keys.
-- [ ] Confirm the dashboard shows real data, not the sample fallback label.
+- [ ] Confirm the dashboard shows live data, not the SAMPLE badge.
 - [ ] Check that no test session contains a real friend's name or number.
 
 ### 5.2 Device and privacy

@@ -1,0 +1,246 @@
+{
+  "sessionKey": "client:web_a84f",
+  "activeChapter": 4,
+  "callTimer": "02:14",
+  "lineLabel": "CALL 04 / TROUBLE | KITCHEN LANDLINE",
+  "trust": 55,
+  "tokenBudget": {
+    "used": 1240,
+    "limit": 1800
+  },
+  "chapters": [
+    {
+      "number": "01",
+      "title": "SUSPICION",
+      "interruptSensitivity": "low"
+    },
+    {
+      "number": "02",
+      "title": "CURIOSITY",
+      "interruptSensitivity": "low"
+    },
+    {
+      "number": "03",
+      "title": "THE FAVOR",
+      "interruptSensitivity": "low"
+    },
+    {
+      "number": "04",
+      "title": "TROUBLE",
+      "interruptSensitivity": "high"
+    },
+    {
+      "number": "05",
+      "title": "RESOLUTION",
+      "interruptSensitivity": "low"
+    }
+  ],
+  "transcript": [
+    {
+      "id": "t-1",
+      "timestamp": "01:42",
+      "role": "mira",
+      "text": "Look, I did not mean to call you again. It is just... I was looking at these boxes in the kitchen."
+    },
+    {
+      "id": "t-2",
+      "timestamp": "01:51",
+      "role": "caller",
+      "text": "The ones with his handwriting? Did you find anything else in there?"
+    },
+    {
+      "id": "t-3",
+      "timestamp": "02:01",
+      "role": "mira",
+      "text": "Just folders. Receipts from 1998, old topographic maps. But there is a note on the desk about the surveyor..."
+    },
+    {
+      "id": "t-4",
+      "timestamp": "02:09",
+      "role": "system_event",
+      "eventType": "BARGE_IN",
+      "text": "[02:09] BARGE-IN DETECTED | 180MS HALT RECOVERY | HIGH SENSITIVITY"
+    },
+    {
+      "id": "t-5",
+      "timestamp": "02:11",
+      "role": "caller",
+      "text": "Wait, Mira, what surveyor? The one who marked the boundary?"
+    },
+    {
+      "id": "t-6",
+      "timestamp": "02:14",
+      "role": "mira",
+      "text": "I do not know yet. Hold on, someone is knocking at the front door again..."
+    }
+  ],
+  "memoryNodes": [
+    {
+      "id": "n-1",
+      "kind": "person",
+      "label": "person: Alex",
+      "summary": "Caller first name captured during Call 01",
+      "verbatim": "You can call me Alex.",
+      "confidence": 0.98,
+      "chapter": "01",
+      "flagged": false
+    },
+    {
+      "id": "n-2",
+      "kind": "place",
+      "label": "fact: hates rainy Tuesdays",
+      "summary": "Personal detail shared during Call 02 callback",
+      "verbatim": "I have always hated rainy Tuesdays.",
+      "confidence": 0.94,
+      "chapter": "02",
+      "flagged": false
+    },
+    {
+      "id": "n-3",
+      "kind": "object",
+      "label": "object: box #04 8920 -> 8921",
+      "summary": "Smudged father's handwriting causing +1 misdial",
+      "verbatim": "Box #04 had 8920 smudged into 8921.",
+      "confidence": 0.99,
+      "chapter": "01",
+      "flagged": false
+    },
+    {
+      "id": "n-4",
+      "kind": "promise",
+      "label": "promise: call before Friday",
+      "summary": "Caller agreed to answer before buyer deadline",
+      "verbatim": "Call me back before Friday and we will walk through the papers.",
+      "confidence": 0.89,
+      "chapter": "03",
+      "flagged": false
+    },
+    {
+      "id": "n-5",
+      "kind": "contradiction",
+      "label": "contradiction: Martin != Alex",
+      "summary": "Initial probate misidentification resolved",
+      "verbatim": "Wait, you are not Martin from the probate office.",
+      "confidence": 0.92,
+      "chapter": "04",
+      "flagged": true
+    }
+  ],
+  "gates": [
+    {
+      "id": "GATE 01",
+      "rule": "caller_name != null",
+      "status": "PASSED",
+      "value": "val: \"Alex\""
+    },
+    {
+      "id": "GATE 02",
+      "rule": "fact_count >= 1",
+      "status": "PASSED",
+      "value": "val: 2 facts"
+    },
+    {
+      "id": "GATE 03",
+      "rule": "opinion_captured",
+      "status": "PASSED",
+      "value": "val: note discussion"
+    },
+    {
+      "id": "GATE 04",
+      "rule": "calmed || escalated",
+      "status": "ACTIVE",
+      "value": "status: in-progress"
+    },
+    {
+      "id": "GATE 05",
+      "rule": "ending_delivered",
+      "status": "LOCKED",
+      "value": "req: Call 05"
+    }
+  ],
+  "latency": {
+    "p50TurnMs": 540,
+    "p95TurnMs": 842,
+    "llmTtftMs": 380,
+    "ttsFirstByteMs": 210,
+    "relayJitterMs": 14,
+    "streamCodec": "PCMU",
+    "histogram": [
+      18,
+      12,
+      24,
+      16,
+      34,
+      28,
+      42,
+      64,
+      92,
+      118,
+      66,
+      98,
+      52,
+      74,
+      44,
+      58,
+      36,
+      46,
+      82,
+      68,
+      48,
+      34,
+      26,
+      20,
+      14,
+      10
+    ],
+    "sampleCount": 24
+  },
+  "projectedBranches": [
+    {
+      "id": "branch-a",
+      "code": "BRANCH A: Keeps the House",
+      "rule": "TRUST >= 70 & FACTS >= 3 | Mira keeps coastal house, references shared facts",
+      "status": "STANDBY"
+    },
+    {
+      "id": "branch-b",
+      "code": "BRANCH B: Postpones Sale",
+      "rule": "TRUST 40-69 | Unsure, talking to a stranger made the house feel less empty",
+      "status": "PROJECTED"
+    },
+    {
+      "id": "branch-c",
+      "code": "BRANCH C: Signs Flatly",
+      "rule": "TRUST < 40 | Signs sale papers flatly, polite and distant",
+      "status": "STANDBY"
+    }
+  ],
+  "relayStatus": [
+    {
+      "label": "TWILIO RELAY: CONNECTED",
+      "active": true
+    },
+    {
+      "label": "LLM: GEMINI 2.5 FLASH",
+      "active": true
+    },
+    {
+      "label": "TTS: ELEVENLABS FLASH v2.5",
+      "active": true
+    },
+    {
+      "label": "INTERRUPT: HIGH (180ms HALT)",
+      "active": true
+    },
+    {
+      "label": "PERSISTENCE: SQLITE (WAL)",
+      "active": true
+    }
+  ],
+  "footer": {
+    "left": "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TTL | STRICT ISOLATION: SESSION_UUID",
+    "right": "TRACK 2: THE VOICE-FIRST NPC | TWILIO VOICE AI HACKATHON"
+  },
+  "callActive": true,
+  "callStatus": "active"
+}

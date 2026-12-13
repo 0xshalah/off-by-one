@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { loadConfig, isTwilioConfigured, isLlmConfigured } from "@/lib/config";
 import {
+  getCallState,
   listEvents,
   listMemoryNodes,
   listRecentTurns,
@@ -8,8 +10,10 @@ import {
 } from "@/lib/db";
 import { gatesFor } from "@/lib/state-machine";
 import { latencySnapshot } from "@/lib/telemetry";
+import { llmMode } from "@/server/llm";
 import type {
   ChapterNumber,
+  DashboardRuntimeInfo,
   JudgeSeedVariant,
   JudgeSessionPayload,
   SessionRecord,
@@ -26,6 +30,17 @@ const bodySchema = z.object({
   variant: z.enum(["default", "high_trust", "low_trust"]).default("default"),
 });
 
+function runtimeInfo(): DashboardRuntimeInfo {
+  const config = loadConfig();
+  return {
+    llmMode: llmMode(),
+    ttsProvider: config.ttsProvider,
+    twilioConfigured: isTwilioConfigured(),
+    relayConfigured: Boolean(config.relayWsUrl),
+    simulated: !isLlmConfigured() || !isTwilioConfigured(),
+  };
+}
+
 function payloadFor(session: SessionRecord): JudgeSessionPayload {
   return {
     session,
@@ -35,6 +50,8 @@ function payloadFor(session: SessionRecord): JudgeSessionPayload {
     events: listEvents(session.sessionKey, 30),
     latency: latencySnapshot(),
     judgeMode: true,
+    runtime: runtimeInfo(),
+    callState: getCallState(session.sessionKey),
   };
 }
 

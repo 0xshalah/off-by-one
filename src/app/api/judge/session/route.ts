@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { loadConfig, isTwilioConfigured, isLlmConfigured } from "@/lib/config";
 import {
+  getCallState,
   getOrCreateSession,
   listEvents,
   listMemoryNodes,
@@ -8,7 +10,12 @@ import {
 } from "@/lib/db";
 import { gatesFor } from "@/lib/state-machine";
 import { latencySnapshot } from "@/lib/telemetry";
-import type { JudgeSessionPayload, SessionRecord } from "@/lib/types";
+import { llmMode } from "@/server/llm";
+import type {
+  DashboardRuntimeInfo,
+  JudgeSessionPayload,
+  SessionRecord,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +23,17 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 const keySchema = z.string().min(1).max(200);
+
+function runtimeInfo(): DashboardRuntimeInfo {
+  const config = loadConfig();
+  return {
+    llmMode: llmMode(),
+    ttsProvider: config.ttsProvider,
+    twilioConfigured: isTwilioConfigured(),
+    relayConfigured: Boolean(config.relayWsUrl),
+    simulated: !isLlmConfigured() || !isTwilioConfigured(),
+  };
+}
 
 function payloadFor(session: SessionRecord): JudgeSessionPayload {
   return {
@@ -26,6 +44,8 @@ function payloadFor(session: SessionRecord): JudgeSessionPayload {
     events: listEvents(session.sessionKey, 30),
     latency: latencySnapshot(),
     judgeMode: true,
+    runtime: runtimeInfo(),
+    callState: getCallState(session.sessionKey),
   };
 }
 

@@ -18,11 +18,11 @@
 | Area | Evidence |
 | --- | --- |
 | Repo foundation | Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3, MIT license, `.env.example`, README, PRD v2.2, audit, decisions |
-| Routes | `/`, `/about`, `/call`, `/?judge=1`, `/judge` redirect, `/twiml/voice`, `/twiml/after`, `/api/twilio/token`, `/api/session/reset`, `/api/judge/*`, `/api/simulate/turn` |
+| Routes | `/`, `/call`, `/judge`, `/about` and `/?judge=1` redirects, `/twiml/voice`, `/twiml/after`, `/api/twilio/token`, `/api/session/reset`, `/api/judge/*`, `/api/simulate/turn` |
 | Domain core | SQLite WAL schema, sessions/memory_nodes/turns/judge_events, 5 chapters, 5 gates, trust clamp, 3 endings, judge presets |
 | Realtime | Conversation Relay WebSocket bridge, streaming LLM adapter, async memory extraction sidecar, 6-minute cap, 8-second silence policy, barge-in abort |
 | Character | Mira character bible, 5 chapter prompts, fallback pools, 3 ending scripts, 1,800-token prompt assembly |
-| UI | Immersive root, marketing landing, browser call experience with simulation fallback, judge panel, brand logo, PWA assets |
+| UI | Switchboard landing, browser call experience with simulation fallback, Live Judge Dashboard, brand logo, PWA assets |
 | Quality | 34 unit tests, typecheck, production build, 6-document handoff |
 | Assets | Brand kit, landing kit, hero handoff, CC0 ringback generated locally |
 
@@ -151,7 +151,7 @@ one SQLite file, and gives Fly/Railway a single healthcheck target.
 | Unit | Vitest | state machine, telemetry, prompt builder, extraction heuristics |
 | Integration | Vitest + route handlers | reset, seed, simulate, judge payload, TwiML XML |
 | Relay | `ws` client script | setup, prompt, interrupt, error, judge broadcast |
-| E2E | Playwright | `/`, `/about`, `/?judge=1`, `/call` simulation, mobile nav |
+| E2E | Playwright | `/`, `/call`, `/judge`, `/about` and `/?judge=1` redirects, simulation, mobile nav |
 | Load | script | 2 concurrent sessions, 20 turns each, no cross-talk |
 | Accessibility | axe or manual checklist | contrast, focus order, landmarks, keyboard rail |
 
@@ -196,7 +196,7 @@ one SQLite file, and gives Fly/Railway a single healthcheck target.
 | W10-1 Demo script 2:50 | `docs/DEMO_SCRIPT.md` | every beat mapped to the PRD storyboard |
 | W10-2 Devpost copy | `docs/DEVPOST_CHECKLIST.md` | title, tagline, tracks, video, number, PIN, repo |
 | W10-3 Architecture diagram | `docs/diagrams/*` | matches the shipped system, not the aspiration |
-| W10-4 Judge instructions | README | 3 steps: open URL, press Pick Up, open `?judge=1` |
+| W10-4 Judge instructions | README | 3 steps: open `/`, start the call at `/call`, open `/judge` for the dashboard |
 | W10-5 Final README pass | README | real URLs, real number, real PIN placeholder policy |
 | W10-6 Submit early | Devpost | submitted by Jan 19, buffer to Jan 25 |
 

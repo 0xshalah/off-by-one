@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS judge_events (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS call_state (
+  session_key TEXT PRIMARY KEY REFERENCES sessions(session_key) ON DELETE CASCADE,
+  active INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT,
+  updated_at TEXT NOT NULL,
+  last_event TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_memory_nodes_session
   ON memory_nodes (session_key);
 

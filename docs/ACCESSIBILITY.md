@@ -223,7 +223,7 @@ Focus indicator plumbing:
 | `/` (`ExperienceHome`) | `ExperienceHome.tsx:166` | `header` at `:119` outside main | h1 `:173`, h2 `:322`, h3s in JudgePanel | One main, one h1, clean order. |
 | `/about` (`LandingPageShell`) | `LandingPageShell.tsx:94` | none exposed | h1 `OffByOneHero.tsx:179`; h2 at `HowItWorksSection.tsx:28`, `TheArcSection.tsx:54`, `JudgeViewSection.tsx:85`, `FaqAndFooterSection.tsx:41` | The sticky `header` is inside `<main>` via the hero section, so no banner landmark. Heading order is otherwise correct. |
 | `/call` (`CallExperience`) | `CallExperience.tsx:383` | `header` at `:364` outside main | h1 `:391`, h2 `:518`, h3 `:567` | One main, one h1, clean order. |
-| `/judge` | redirects to `/?judge=1` | n/a | n/a | No page to audit. |
+| `/judge` | Live Judge Dashboard | n/a | n/a | Audited as a page with the 5-call stepper, panels, and privacy rail. |
 
 Findings:
 
@@ -362,7 +362,7 @@ reader: NVDA on Windows.
 | 10 | Tab to the mic button without activating. | Name "Dictate a line" and role "button" are announced. | PASS (`CallExperience.tsx:471`). |
 | 11 | Tab to "Speak replies" and press Space. | Checkbox toggles; the label is announced. | PASS for state; target is 12px. |
 | 12 | Press Shift+Tab repeatedly from the Send button to the logo. | Reverse order matches forward order; focus never disappears. | PASS. |
-| 13 | Open `/?judge=1`. Tab to the 5 chapter jump buttons. | Each is announced as "Seed Call N Title". | PASS (`JudgePanel.tsx:532`). |
+| 13 | Open `/judge`. Tab to the 5-call stepper. | The stepper is read-only; ArrowLeft/ArrowRight/Home/End move focus, and the active step exposes `aria-current="step"`. | PASS. |
 | 14 | Activate chapter 05, then Tab through call 5 presets and Callback. | Buttons respond to Enter and Space; the pin label is announced. | PASS. |
 | 15 | Confirm focus on the pin input. | Visible focus ring, not only a border change. | FAIL: `focus:outline-none` at `JudgePanel.tsx:585`. |
 | 16 | Activate "Reset Memory" and "Export Transcript". | A status message is announced. | Visual PASS; notice is not live (`JudgePanel.tsx:342`). |

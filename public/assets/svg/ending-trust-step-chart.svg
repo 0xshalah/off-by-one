@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 190" role="img" aria-label="Stepped trust progression chart from Call 01 at 10 through Call 05 at 78 crossing the High Trust threshold of 70">
+  <title>Final Trust Progression: Branch A</title>
+  <rect width="560" height="190" fill="#13171B"/>
+  <rect x="0.5" y="0.5" width="559" height="189" fill="none" stroke="#262C33"/>
+
+  <!-- Grid verticals -->
+  <g stroke="#262C33" stroke-width="1">
+    <line x1="112" y1="18" x2="112" y2="152"/>
+    <line x1="224" y1="18" x2="224" y2="152"/>
+    <line x1="336" y1="18" x2="336" y2="152"/>
+    <line x1="448" y1="18" x2="448" y2="152"/>
+  </g>
+
+  <!-- Threshold >= 70 dashed line -->
+  <line x1="18" y1="54" x2="542" y2="54" stroke="#C85A32" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="536" y="42" text-anchor="end" font-family="'Noto Sans Mono', monospace" font-size="9.5" font-weight="600" fill="#E8845E">THRESHOLD: HIGH TRUST &gt;= 70 [PASSED]</text>
+
+  <!-- Shaded area under stepped curve -->
+  <polygon points="24,136 112,136 112,116 224,116 224,96 336,96 336,76 448,76 448,44 536,44 536,152 24,152" fill="#EFECE6" fill-opacity="0.06"/>
+
+  <!-- Stepped trust trajectory -->
+  <polyline points="24,136 112,136 112,116 224,116 224,96 336,96 336,76 448,76 448,44 536,44" fill="none" stroke="#EFECE6" stroke-width="2"/>
+  <!-- Final terracotta highlight segment -->
+  <polyline points="448,76 448,44 536,44" fill="none" stroke="#C85A32" stroke-width="2.4"/>
+
+  <!-- Square step markers -->
+  <rect x="20" y="132" width="8" height="8" fill="#EFECE6"/>
+  <rect x="108" y="112" width="8" height="8" fill="#EFECE6"/>
+  <rect x="220" y="92" width="8" height="8" fill="#EFECE6"/>
+  <rect x="332" y="72" width="8" height="8" fill="#EFECE6"/>
+  <rect x="444" y="40" width="8" height="8" fill="#C85A32"/>
+  <rect x="532" y="40" width="8" height="8" fill="#C85A32"/>
+
+  <!-- Baseline & X-axis labels -->
+  <line x1="18" y1="152" x2="542" y2="152" stroke="#36404A" stroke-width="1"/>
+  <g font-family="'Noto Sans Mono', monospace" font-size="9.5" fill="#8C96A0" text-anchor="middle">
+    <text x="64" y="172">C01: 10</text>
+    <text x="168" y="172">C02: 25</text>
+    <text x="280" y="172">C03: 40</text>
+    <text x="392" y="172">C04: 55</text>
+    <text x="496" y="172" fill="#EFECE6" font-weight="600">C05: 78</text>
+  </g>
+</svg>
