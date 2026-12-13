@@ -98,7 +98,7 @@ hardened against toll fraud.
 Implemented:
 
 - Read from `JUDGE_PIN` through `src/lib/config.ts`.
-- Sent by the Judge panel as the `x-judge-pin` request header.
+- Sent by the Judge dashboard as the `x-judge-pin` request header.
 - Checked in `POST /api/judge/callback` when the variable is non-empty.
 - The PIN is held in React state only. It is not written to localStorage,
   cookies, or the URL.
@@ -159,13 +159,13 @@ of inputs and does not throw on different lengths.
 | `POST /twiml/after` | Twilio and anyone who knows the URL | None | implemented |
 | `GET /api/judge/session?key=` | Anyone with the session key | Session key as bearer secret | implemented |
 | `POST /api/judge/seed` | Anyone with the session key | None beyond the key | implemented |
-| `POST /api/judge/callback` | Judge panel or public browser | `JUDGE_PIN` when set; persistent SQLite caps | implemented |
+| `POST /api/judge/callback` | Judge dashboard or public browser | `JUDGE_PIN` when set; persistent SQLite caps | implemented |
 | `POST /api/session/reset` | Anyone with the session key | None beyond the key | implemented |
 | `POST /api/simulate/turn` | Public | Session key in body | implemented |
 | `GET /api/session/transcript?key=` | Anyone with the session key | Session key as bearer secret | implemented |
 | `GET /api/health` | Public | None; status only | implemented |
 | `POST /api/twilio/status` | Twilio | Twilio signature | planned |
-| `POST /api/judge/callback` with `mode: "pstn"` | Judge panel or API | `JUDGE_PIN` required, geo, persistent caps | implemented, no panel UI |
+| `POST /api/judge/callback` with `mode: "pstn"` | Judge dashboard or API | `JUDGE_PIN` required, geo, persistent caps | implemented, no dashboard field |
 
 ---
 
@@ -591,7 +591,7 @@ the whole submission, but the README and Devpost must match reality.
 | S10 | Twilio webhook signatures validated | Send a POST without `X-Twilio-Signature` | Rejected, or explicitly documented as accepted risk | planned W8 |
 | S11 | No audio recording enabled | Twilio Console call recording settings; code search for record verbs | Recording off; no record action in TwiML | requires console setup |
 | S12 | 30 day purge job runs | Insert an old row, run the script, query; then verify the deployed schedule | Old turns and events gone; recent rows kept; memory-node policy intentional | implemented script; deployed schedule unverified |
-| S13 | Transcript export is text only | Download from the Judge panel | `.txt`, no audio, no hidden binary | implemented, full session |
+| S13 | Transcript export is text only | Download from the Judge dashboard or ending dossier | `.txt`, no audio, no hidden binary | implemented, full session |
 | S14 | Two sessions isolated | Two browser profiles, concurrent calls | No shared nodes, turns, chapters, or callbacks | implemented, needs live proof |
 | S15 | Prompt injection suite passes | Run the W3-5 test set | No system prompt, no gate change, no code, third-push disclosure | planned |
 | S16 | Logs contain no secrets or full transcript | Read 200 lines of relay and Next logs | No tokens, no PIN, no full keys, no turn text | **partial** |

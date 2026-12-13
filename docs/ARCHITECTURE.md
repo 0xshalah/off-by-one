@@ -8,11 +8,12 @@ the PRD wins and this document is fixed.
 ## 1. Product decisions
 
 - **D1 (superseded by D12). IA v2.3.** `/` is the Switchboard Editorial landing
-  page, the public marketing entry. `/call` is the voice call experience and the
-  product itself. `/judge` is the Live Judge Dashboard. `/about` permanently
-  redirects to `/`; `/?judge=1` permanently redirects to `/judge`. `/lab/*` is
-  `noindex` and not part of the product. `ExperienceHome` is retired from the
-  public route.
+  page, the public marketing entry. `/call` is the immersive call stage and the
+  product itself. `/ending` is the post-Call-05 dossier. `/docs` is the static
+  system architecture page. `/judge` is the Live Judge Dashboard. `/about`
+  permanently redirects to `/`; `/?judge=1` permanently redirects to `/judge`.
+  `/lab/*` is `noindex` and not part of the product. `ExperienceHome` is retired
+  from the public route.
 - **D2 (superseded by D12). Judge mode is a dedicated workspace.** The dashboard
   lives at `/judge`; old `/?judge=1` links permanently redirect there.
 - **D3. One content schema.** `src/content/offbyone-landing.en.json` is the only
@@ -20,14 +21,24 @@ the PRD wins and this document is fixed.
   `offbyone-hero.en.json` is retired.
 - **D4. Canonical chapter pacing.** Calls 1-3 use `low` interrupt sensitivity,
   Call 4 uses `high`, Call 5 returns to `low` (PRD 6.3).
-- **D5. Transcript export is text.** The Judge action is `Export Transcript (.txt)`,
-  not JSON.
+- **D5. Transcript export is text.** The public product action is
+  `Export Transcript (.txt)`, not JSON. The ending dossier and the Judge
+  dashboard may also download labeled judge JSON artifacts; they are developer
+  artifacts, not the advertised transcript export.
 - **D6. Simulation first.** With no provider credentials the app must build, run,
   and demonstrate the full state machine locally. Real Twilio/Gemini/ElevenLabs
   adapters activate when their env vars exist.
 - **D13. Dashboard data policy.** The dashboard polls `/api/judge/session` every
   2.5 seconds and reads `call_state`. With no live session it renders sample data
   behind a visible SAMPLE badge. Unmeasured metrics read "not measured".
+- **D14. Core pages integration.** `/call` uses `useCallSession` and
+  `CallStageView`, with a real Twilio Voice SDK controller and a text simulation
+  fallback. `CallExperience` is retained for rollback. PSTN status comes from
+  `/api/twilio/pstn`; no fake number or QR.
+- **D15. Ending dossier read model.** A branch is delivered only when
+  `endingBranch` and `endingDelivered` agree. Otherwise the dossier shows a
+  projected or preview branch from `resolveEnding`, with evidence from real
+  `memory_nodes` and no five-call history table.
 
 ## 2. Stack
 
@@ -50,17 +61,27 @@ src/
     globals.css                Tailwind + design tokens + logo motion
     page.tsx                   Switchboard editorial landing
     about/page.tsx             permanent redirect to /
-    call/page.tsx              browser voice experience
+    call/page.tsx              immersive call stage
+    ending/page.tsx            post-Call-05 ending dossier
+    docs/page.tsx              static system architecture
     judge/page.tsx             Live Judge Dashboard
     lab/                       internal design experiments, noindex
     twiml/voice/route.ts       POST /twiml/voice
     twiml/after/route.ts       POST /twiml/after
     api/session/reset/route.ts POST /api/session/reset
+    api/session/live/route.ts  GET  /api/session/live
+    api/session/summary/route.ts GET /api/session/summary
+    api/session/dossier/route.ts GET /api/session/dossier
     api/twilio/token/route.ts  GET  /api/twilio/token
+    api/twilio/pstn/route.ts   GET  /api/twilio/pstn
     api/judge/session/route.ts GET  /api/judge/session
     api/judge/seed/route.ts    POST /api/judge/seed
     api/judge/callback/route.ts POST /api/judge/callback
-  components/                  landing ports + CallExperience + JudgePanel
+  components/                  landing, call, ending, pstn, docs, dashboard
+    call/                      /call controller, stage, transcript
+    ending/                    /ending dossier and copy
+    pstn/                      #call-pstn modal and launcher
+    docs/                      /docs static architecture view and copy
     dashboard/                 /judge panels, transcript, graph, telemetry
     landing/switchboard/       Switchboard editorial landing
   content/                     canonical landing JSON
@@ -71,7 +92,9 @@ src/
     schema.sql                 DDL
     state-machine.ts           chapters, gates, trust, endings
     telemetry.ts               p50/p95 window + JSONL
-    dashboard-adapter.ts       payload -> dashboard view models + sample
+    dashboard-adapter.ts       payload -> dashboard view models
+    session-key.ts             browser session key helpers
+    ending-view.ts             pure ending dossier mapper
   server/
     relay.ts                   WebSocket bridge
     llm.ts                     streaming LLM adapter
@@ -253,6 +276,12 @@ Standalone WebSocket server. Protocol:
 
 - `GET /`: renders the Switchboard editorial landing page.
 - `GET /about`: issues a 308 permanent redirect to `/`.
+- `GET /call`: renders the immersive call stage. Optional `?session=` or `?key=`
+  selects a session; `?mode=pstn` opens the PSTN modal.
+- `GET /ending`: renders the post-Call-05 dossier. Optional `?session=` or
+  `?key=` selects a session.
+- `GET /docs`: renders the static system architecture page. No database or
+  provider access.
 - `GET /judge`: renders the Live Judge Dashboard; optional `?session=` or
   `?key=` selects a session.
 - `GET /?judge=1`: issues a 308 permanent redirect to `/judge` and preserves
@@ -264,8 +293,18 @@ Standalone WebSocket server. Protocol:
 - `POST /twiml/after`: returns fallback `<Connect>` with `ttsProvider="Google"`.
 - `GET /api/twilio/token`: mints a Voice grant for `client:web_<uuid>`.
   Returns `501` with a JSON explanation when Twilio is not configured.
+- `GET /api/twilio/pstn`: reports `provisioned` with the E.164 number and display
+  form, or `unprovisioned`. Never returns account credentials or `JUDGE_PIN`.
 - `POST /api/session/reset`: body `{ sessionKey }`, wipes the session and
   returns `{ ok: true, session }`.
+- `GET /api/session/live?key=...`: read-only call snapshot with session, nodes,
+  last 24 turns, last 24 events, `callState`, and runtime flags. Never creates a
+  session; an unknown key returns 404.
+- `GET /api/session/summary?key=...`: read-only ending summary with session, all
+  nodes, all turns, last 500 events, and `callState`. Never creates a session;
+  an unknown key returns 404.
+- `GET /api/session/dossier?key=...`: JSON attachment with the ending view,
+  session, nodes, turns, events, and `callState`. A judge and developer artifact.
 - `GET /api/judge/session?key=...`: returns `JudgeSessionPayload` with
   `session`, `nodes`, `turns`, `gates`, `events`, `latency`, `judgeMode`,
   `runtime`, and `callState`.
@@ -281,13 +320,115 @@ All JSON routes validate input with `zod` and never leak secrets.
   trust meter and gates, latency, projected Call 5 branch, and relay status.
   `JudgeDashboardPage` is the route entry point.
 - `src/lib/dashboard-adapter.ts` maps `JudgeSessionPayload` (including
-  `runtime` and `callState`) into dashboard view models and owns the labelled
-  sample state used when no live session exists.
+  `runtime` and `callState`) into dashboard view models.
+- `src/components/dashboard/useLiveJudgeDashboard.ts` owns the poll, the
+  live/sample mode, and the SAMPLE fallback from
+  `src/content/dashboard-mock-state.json`.
 - `call_state` is one row per session: `session_key`, `active`, `started_at`,
   `updated_at`, and `last_event`. The relay updates it on call start and end.
 - The page polls `/api/judge/session` every 2.5 seconds. On a missing or inactive
   session it renders sample data behind a visible SAMPLE badge; it does not
   present sample values as live.
+- The bottom rail exports a labeled JSON artifact for judges. The canonical text
+  export remains `/api/session/transcript`, and the ending dossier offers the
+  `.txt` download.
+
+### 4.11 Call module and data flow
+
+`src/components/call/*` owns `/call`.
+
+- `CallPageClient.tsx` is the client entry. It passes `initialSessionKey` and
+  `initialPstnOpen`.
+- `useCallSession.ts` owns the Twilio Voice `Device`, the text simulation
+  transport, and the `/api/session/live` poll.
+- `CallStageView.tsx` renders the three-column stage. `TranscriptFeed.tsx`
+  renders the `role="log"` transcript.
+- `call-stage.types.ts` defines the view props. `call-stage.copy.ts` holds
+  static labels.
+- `CallExperience.tsx` is retained for rollback and is not rendered by `/call`.
+
+Flow:
+
+1. `/call` calls `/api/twilio/token?identity=web_<uuid>`.
+2. A configured Twilio environment returns a token; the controller creates a
+   `Device` and registers it.
+3. The relay accepts `setup` and `prompt`, persists turns, nodes, events, and
+   `call_state` in SQLite.
+4. While the call is active or the voice leg is registered, the page polls
+   `/api/session/live` every 2 seconds and maps turns, nodes, call state, and
+   runtime flags into the stage.
+5. A `501` token response, a rejected token, or a failed register switches to
+   the text simulation. Each simulated turn posts to `/api/simulate/turn` and
+   then refreshes the same live snapshot.
+6. The stage never reports `active` until the call is accepted or connected,
+   and never reports `ended` until the call disconnects or the simulation line
+   is closed.
+
+`/api/session/live` is read-only. A key with no row returns 404; the call page
+keeps its defaults until the first turn or relay setup creates the session.
+
+### 4.12 Ending module and data flow
+
+`src/components/ending/*` owns `/ending`.
+
+- `EndingDossierView.tsx` loads `/api/session/summary`, calls
+  `buildEndingView`, and renders the summary, evidence, epilogue, and actions.
+- `ending.copy.ts` holds the labels, including `YOUR ENDING`, `PROJECTED`,
+  `PREVIEW`, `NOT DELIVERED`, and the no-ending states.
+- `src/lib/ending-view.ts` is a pure mapper. It never reads the database, clock,
+  or environment.
+
+Flow:
+
+1. `/ending` resolves the session key from `?session=`, `?key=`, or
+   localStorage. It does not create a key.
+2. It calls `/api/session/summary`, which is read-only and returns 404 for an
+   unknown session.
+3. `buildEndingView` marks the branch delivered only when `endingBranch` and
+   `endingDelivered` agree. Otherwise it projects from
+   `resolveEnding(trust, factCount)` and labels the state `PROJECTED` or
+   `PREVIEW`.
+4. Evidence is the six highest-confidence `memory_nodes`. Call duration comes
+   from `call_state.started_at` and `updated_at`; missing timestamps render
+   `NOT MEASURED`.
+5. `.txt` export uses `/api/session/transcript`. The labeled judge JSON dossier
+   uses `/api/session/dossier`.
+6. Reset sends a JSON body with the session key to `/api/session/reset` and
+   returns to Call 01.
+
+There is no five-call history table. `sessions` is one row per session key, and
+`turns` is the only per-conversation row set.
+
+### 4.13 PSTN status modal
+
+`src/components/pstn/*` owns the phone path.
+
+- `PstnLauncher.tsx` renders the `Call by Phone` control and listens for the
+  `obo:open-pstn` window event.
+- `PstnDialInModal.tsx` renders through a portal, fetches `/api/twilio/pstn`
+  when it opens, traps focus, closes on Escape, restores focus and body scroll,
+  and remains scrollable on mobile.
+- The modal shows `PSTN LINE PROVISIONED` with the real number and display form,
+  or `PSTN LINE NOT PROVISIONED YET` with no number and no QR code.
+- `/api/twilio/pstn` returns only
+  `{ status: "provisioned", number, display }` or
+  `{ status: "unprovisioned" }`. Account SID, auth token, API key, API secret,
+  TwiML app SID, and `JUDGE_PIN` never leave the route.
+
+### 4.14 Docs page
+
+`src/components/docs/*` owns `/docs`.
+
+- `SystemDocsView.tsx` renders the static architecture page. `docs.copy.ts`
+  holds the routes, TwiML template, schema tables, failover rows, rate limits,
+  retention rows, and known gaps.
+- The page does not read SQLite, a provider, or the environment.
+- The TwiML template uses environment labels such as `PUBLIC_BASE_URL` and
+  `SESSION_KEY`; it does not contain `app.example.com` or `{{}}`.
+- The page states six SQLite tables, a 2,000 ms LLM failover, TTS fallback
+  through `/twiml/after`, a 7,200-character context cap (about 1,800 tokens,
+  approximate), a manual 30-day turns and events purge with memory nodes
+  retained, the real 20 outbound callbacks per day cap, and the known gaps.
 
 ## 5. Design system rules
 
@@ -310,8 +451,10 @@ See `.env.example`. `SIMULATION_MODE=1` makes every provider optional.
 ## 7. Definition of done for this scaffold
 
 - `npm install`, `npm run typecheck`, `npm test`, `npm run build` pass.
-- `npm run dev` serves `/`, `/call`, and `/judge`; `/about` and `/?judge=1`
-  return permanent redirects.
+- `npm run dev` serves `/`, `/call`, `/ending`, `/docs`, and `/judge`;
+  `/about` and `/?judge=1` return permanent redirects.
+- `/api/session/live` and `/api/session/summary` return 404 for an unknown key
+  and never create a session.
 - With `SIMULATION_MODE=1`, `POST /twiml/voice` returns valid XML, reset and
   judge seed endpoints work, and the relay answers a scripted prompt.
 - No secrets in the repo; `.env.example` documents every variable.

@@ -31,8 +31,11 @@ As of 2026-12-12:
 - Browser callback is implemented in `src/app/api/judge/callback/route.ts`, with
   persistent SQLite rate limits in `src/lib/rate-limit.ts`.
 - PSTN outbound callback is **implemented in the API** with `mode: "pstn"` and a
-  destination, gated by `JUDGE_PIN`. The Judge panel has no PSTN field yet, so
-  testing it requires a curl or an API client.
+  destination, gated by `JUDGE_PIN`. The Judge dashboard has no outbound PSTN
+  callback field yet, so testing it requires a curl or an API client.
+- The call stage at `/call` has a `#call-pstn` modal backed by
+  `GET /api/twilio/pstn`. It reports `provisioned` or `unprovisioned` and shows
+  no number or QR until a valid E.164 number is configured.
 - The callback route supports a browser identity or a PSTN destination. Both
   reserve a row in `outbound_calls` before the Twilio REST call, so the limits
   survive a restart.
@@ -462,6 +465,7 @@ call SID is not evidence.
 | V7 | 8 second silence | Stay silent for 8 seconds, then another 8 seconds. | First silence gets an in-character nudge; the second ends the call warmly. No fourth nudge. | implemented, unverified live |
 | V8 | Session isolation | Two browsers with different UUIDs call at the same time. | Separate chapter, trust, nodes, turns, and callbacks. No shared memory. | implemented, needs live proof |
 | V9 | 20 clean calls | Run 20 consecutive calls across both access paths. | No unrecovered crash, p95 under the target, all three endings reachable. | blocked |
+| V10 | PSTN status modal | Open `https://<app-domain>/call`, press `Call by Phone`. | The `#call-pstn` modal calls `GET /api/twilio/pstn`. `unprovisioned` shows no number and no QR; `provisioned` shows the real E.164 number and display form. | implemented; status depends on deployment config |
 
 ### V4 detail: what is actually built
 
@@ -498,9 +502,19 @@ callback can use a browser session key. That is how the demo can show a real
 phone call and a browser dashboard on the same memory graph. It does not merge a
 phone call that dialed the number itself: that path uses the E.164 key.
 
+### V10 detail: PSTN status modal
+
+`/call` renders a `Call by Phone` control. It opens `#call-pstn`, which fetches `GET /api/twilio/pstn` on open.
+
+- With no Twilio configuration or no valid `TWILIO_PHONE_NUMBER`, the response is `{"status":"unprovisioned"}`. The modal says `PSTN LINE NOT PROVISIONED YET` and shows no number and no QR code.
+- With a configured E.164 number, the response is `{"status":"provisioned","number":"...","display":"..."}`. The modal shows the real number.
+- The route never returns the account SID, auth token, API key, API secret, TwiML app SID, or `JUDGE_PIN`.
+
+The modal is for inbound dial-in status. A PSTN outbound callback remains API-only; there is no dashboard field for it.
+
 Known gaps:
 
-- No Judge panel field for PSTN mode. Use curl.
+- No Judge dashboard field for outbound PSTN callback mode. Use curl.
 - No global 50 calls per day cap; only the 20 outbound per day cap.
 - The `x-judge-mode: 1` header is trusted for the shorter window. Set a PIN.
 - No Twilio `X-Twilio-Signature` validation on the callback route or TwiML.
@@ -517,8 +531,8 @@ Known gaps:
 | Twilio Debugger shows a webhook 404 or 502 | The app is down, the URL is wrong, or TLS is invalid | `curl -i -X POST https://<app-domain>/twiml/voice`; check the deployed host and certificate | Correct `PUBLIC_BASE_URL`, redeploy, recheck the number and TwiML App URLs. |
 | Call connects, then total silence | Conversation Relay cannot open the WebSocket | Twilio Debugger for a Conversation Relay or WebSocket error; `npx wscat -c "wss://<app-domain>/ws?session=test"`; relay logs should show `connected` and `setup session=` | Confirm `RELAY_WS_URL=wss://<app-domain>/ws`, the Caddy `/ws` route, and that the relay process is running. A mixed `http` and `https` origin will fail. |
 | `501 twilio_not_configured` on the token route | One of the six required Twilio variables is empty, or the process was not restarted | Compare the hosting secrets with section 5; restart Next and the relay | Set the missing value and redeploy. |
-| `400 invalid_identity` on the token route | The browser identity does not match `web_[A-Za-z0-9_-]{6,64}` | Inspect `GET /api/twilio/token?identity=...` in the browser network tab | Regenerate the UUID with the helper in `JudgePanel` or `CallExperience`; do not pass an E.164 number to the browser token route. |
-| Callback returns `401 unauthorized` | `JUDGE_PIN` is set in the app but the panel field is empty or wrong, or the header name is wrong | Browser network tab: request headers must include `x-judge-pin` | Enter the PIN in the Judge panel. Never put the PIN in the URL. Restart after changing the secret. |
+| `400 invalid_identity` on the token route | The browser identity does not match `web_[A-Za-z0-9_-]{6,64}` | Inspect `GET /api/twilio/token?identity=...` in the browser network tab | Regenerate the UUID with the helper in `src/lib/session-key.ts`; do not pass an E.164 number to the browser token route. |
+| Callback returns `401 unauthorized` | `JUDGE_PIN` is set in the app but the dashboard field is empty or wrong, or the header name is wrong | Browser network tab: request headers must include `x-judge-pin` | Enter the PIN in the Judge dashboard. Never put the PIN in the URL. Restart after changing the secret. |
 | Callback returns `429 rate_limited` | A persistent limit was hit: session, target, or daily | Response body has `reason` and `retryAfterSeconds`; query `outbound_calls` | Wait for the window. Do not restart to reset the limiter; it lives in SQLite and the restart will not help. |
 | Callback returns `403 pin_not_configured` | PSTN mode was requested without a `JUDGE_PIN` | Check the hosting secret and restart | Set a strong PIN, redeploy, retry. Never leave PSTN mode open. |
 | Callback returns `400 invalid_to` | PSTN destination is not E.164 | Inspect the `to` value | Use `+<country><number>`, for example `+1XXXXXXXXXX`. |
@@ -529,7 +543,7 @@ Known gaps:
 | Every call gets the Call 1 opening line after a drop | `/twiml/after` re-renders the chapter opening, not a resume line | Relay log `setup session=` after the drop; listen to the first line | Code TODO: send a resume-specific line when the session already has turns. Do not claim the exact "Sorry, terrible line" recovery until this ships. |
 | Browser rings twice or the wrong tab answers | The same `client:web_<uuid>` identity is registered in more than one tab or device | Twilio Debugger inbound call; count open tabs and devices | Keep one call tab per identity during recording. Close duplicate tabs. |
 | `invalid_body` on the callback | JSON body missing or `sessionKey` longer than 200 characters | Network tab request body | Send exactly `{ "sessionKey": "client:web_<uuid>" }`. |
-| Transcript export fails or is empty | Session key unknown, no turns yet, or the transcript route returned 404 | `curl -i "https://<app-domain>/api/session/transcript?key=..."`; check the Judge panel session key | Use the current session key. The endpoint returns 404 for an unknown session and text/plain for a known one. |
+| Transcript export fails or is empty | Session key unknown, no turns yet, or the transcript route returned 404 | `curl -i "https://<app-domain>/api/session/transcript?key=..."`; check the Judge dashboard session key | Use the current session key. The endpoint returns 404 for an unknown session and text/plain for a known one. |
 
 ### Log lines to know
 

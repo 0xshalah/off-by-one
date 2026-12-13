@@ -196,9 +196,7 @@ Do not post a phone number in a public issue. Use email.
 
 ### 5.4 Export
 
-The Judge panel's **Export Transcript (.txt)** downloads the full text of the
-current session from `GET /api/session/transcript`. It never includes audio. The
-export header states that no audio was stored.
+The ending dossier offers **Download transcript (.txt)**, which downloads the full text of the current session from `GET /api/session/transcript`. It never includes audio. The export header states that no audio was stored. The Judge dashboard offers a labeled **Export JSON** artifact, and the ending dossier offers a judge JSON dossier from `GET /api/session/dossier`; both are developer artifacts, not the public transcript export.
 
 ---
 

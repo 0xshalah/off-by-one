@@ -307,7 +307,9 @@ function armCallCap(state: CallState, socket: WebSocket): void {
   state.capEndTimer = setTimeout(() => {
     if (state.closed) return;
     haltStream(state);
-    const line = signOffLine(state.session);
+    if (state.chapter === 5) markEndingDelivered(state);
+    const latest = getSession(state.sessionKey) ?? state.session;
+    const line = signOffLine(latest);
     sendSpoken(state, socket, line, true);
     emitEvent(state.sessionKey, "call_capped", "6 minute cap reached");
     safeSetCallState(state.sessionKey, false, "call_capped");
@@ -503,6 +505,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
   const startedAt = Date.now();
   let ttftMs = 0;
   let full = "";
+  let usedStall = false;
 
   try {
     for await (const chunk of streamMiraReply({
@@ -522,6 +525,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
 
     if (!full.trim()) {
       full = pickStallLine(state.chapter, 0);
+      usedStall = true;
       ttftMs = Date.now() - startedAt;
       sendText(socket, full, false);
     }
@@ -530,7 +534,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
     const totalTurnMs = Date.now() - startedAt;
     persistMiraTurn(state, full, ttftMs, totalTurnMs);
     safeTouchCallState(state.sessionKey, "reply");
-    if (state.chapter === 5) markEndingDelivered(state);
+    if (state.chapter === 5 && !usedStall) markEndingDelivered(state);
 
     try {
       recordLatency({

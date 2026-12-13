@@ -4,7 +4,7 @@
 **Today:** 2026-12-12
 **Submission deadline:** 2027-01-25 17:00 PT (2027-01-26 08:00 GMT+7)
 **Judging window:** 2027-02-04 to 2027-02-16 PT
-**Canonical product source:** `docs/PRD.md` v2.2
+**Canonical product source:** `docs/PRD.md` v2.3
 **Architecture contracts:** `docs/ARCHITECTURE.md`
 **Known defects and statuses:** `docs/PROJECT_AUDIT.md`
 **Decisions:** `docs/DECISIONS.md`
@@ -17,13 +17,13 @@
 
 | Area | Evidence |
 | --- | --- |
-| Repo foundation | Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3, MIT license, `.env.example`, README, PRD v2.2, audit, decisions |
-| Routes | `/`, `/call`, `/judge`, `/about` and `/?judge=1` redirects, `/twiml/voice`, `/twiml/after`, `/api/twilio/token`, `/api/session/reset`, `/api/judge/*`, `/api/simulate/turn` |
+| Repo foundation | Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3, MIT license, `.env.example`, README, PRD v2.3, audit, decisions |
+| Routes | `/`, `/call`, `/ending`, `/judge`, `/docs`, `/about` and `/?judge=1` redirects, `/twiml/voice`, `/twiml/after`, `/api/twilio/token`, `/api/session/reset`, `/api/session/live`, `/api/session/summary`, `/api/session/dossier`, `/api/twilio/pstn`, `/api/judge/*`, `/api/simulate/turn` |
 | Domain core | SQLite WAL schema, sessions/memory_nodes/turns/judge_events, 5 chapters, 5 gates, trust clamp, 3 endings, judge presets |
 | Realtime | Conversation Relay WebSocket bridge, streaming LLM adapter, async memory extraction sidecar, 6-minute cap, 8-second silence policy, barge-in abort |
 | Character | Mira character bible, 5 chapter prompts, fallback pools, 3 ending scripts, 1,800-token prompt assembly |
-| UI | Switchboard landing, browser call experience with simulation fallback, Live Judge Dashboard, brand logo, PWA assets |
-| Quality | 34 unit tests, typecheck, production build, 6-document handoff |
+| UI | Switchboard landing, immersive call stage with simulation fallback, Live Judge Dashboard, ending dossier, system docs, PSTN modal, brand logo, PWA assets |
+| Quality | 185 unit and integration tests, typecheck, production build, 6-document handoff |
 | Assets | Brand kit, landing kit, hero handoff, CC0 ringback generated locally |
 
 ### 1.2 In verification now
@@ -78,7 +78,7 @@ The verifier is exercising the production server, every API route, the TwiML XML
               +-------------------------------------------+
                                       ^
                                       |
-                          Judge panel / API / transcript
+                          Judge dashboard / API / transcript
 ```
 
 **Deployment decision (D9).** One container, one public port, Caddy reverse proxy,

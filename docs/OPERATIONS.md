@@ -510,7 +510,7 @@ chmod 600 /data/off-by-one.db
 node -e "const D=require('better-sqlite3'); const d=new D('/data/off-by-one.db',{readonly:true}); console.log(d.pragma('integrity_check')); console.log(d.prepare('SELECT count(*) AS n FROM sessions').get(), d.prepare('SELECT count(*) AS n FROM turns').get());"
 ```
 
-7. Open `/judge`, confirm a known session loads, and place one test call.
+7. Open `/call`, place one test call, and open `/judge` to confirm a known session loads.
 8. Re-enable the number webhook.
 9. Record the restore time, the backup stamp, and any lost turns in the incident
    log.

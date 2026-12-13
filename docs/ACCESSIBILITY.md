@@ -220,15 +220,20 @@ Focus indicator plumbing:
 
 | Route | `<main>` | Banner | Headings | Finding |
 | --- | --- | --- | --- | --- |
-| `/` (`ExperienceHome`) | `ExperienceHome.tsx:166` | `header` at `:119` outside main | h1 `:173`, h2 `:322`, h3s in JudgePanel | One main, one h1, clean order. |
-| `/about` (`LandingPageShell`) | `LandingPageShell.tsx:94` | none exposed | h1 `OffByOneHero.tsx:179`; h2 at `HowItWorksSection.tsx:28`, `TheArcSection.tsx:54`, `JudgeViewSection.tsx:85`, `FaqAndFooterSection.tsx:41` | The sticky `header` is inside `<main>` via the hero section, so no banner landmark. Heading order is otherwise correct. |
-| `/call` (`CallExperience`) | `CallExperience.tsx:383` | `header` at `:364` outside main | h1 `:391`, h2 `:518`, h3 `:567` | One main, one h1, clean order. |
-| `/judge` | Live Judge Dashboard | n/a | n/a | Audited as a page with the 5-call stepper, panels, and privacy rail. |
+| `/` (`SwitchboardLanding`) | one main, `id="main"` | `SwitchboardHeader` | one h1 in `SwitchboardHero` | Skip link present; one main and one h1. |
+| `/call` (`CallStageView`) | one main | header outside main | one h1 per state section | Skip link present; transcript uses `role="log"`, `aria-live="polite"`, and `aria-relevant="additions"`. |
+| `/ending` (`EndingDossierView`) | one main | header outside main | one h1, then h2 panels | Skip link present; branch group uses `aria-pressed`; notices use `role="status"`. |
+| `/docs` (`SystemDocsView`) | one main, `tabIndex={-1}` | header outside main | one h1, section h2s, no skipped levels | Skip link present; the TwiML pre and tables are focusable with `tabIndex={0}`. |
+| `/judge` (`JudgeDashboardPage`) | one main | header outside main | one h1, panel h2s | Skip link present; 5-call stepper, panels, privacy rail, and transcript `role="log"`. |
+| `#call-pstn` (`PstnDialInModal`) | n/a | n/a | dialog heading | Portal dialog with focus trap, Escape close, body scroll lock, and mobile scrolling. |
+| `/about` | 308 redirect to `/` | n/a | n/a | No page to audit. |
+
+`ExperienceHome` and the old `JudgePanel` references later in this audit are historical evidence. The current `/` is `SwitchboardLanding`, the current `/call` is `CallStageView`, and the current dashboard is `JudgeDashboardPage`.
 
 Findings:
 
-- No skip link on any route. Add one in `src/app/layout.tsx` or at the top of
-  each page, with `id="main-content"` on the `<main>`.
+- Historical: the original audit found no skip link on the older routes. The
+  current pages carry skip links and one main per page.
 - `/about` loses the banner landmark because `OffByOneHero` renders its
   `<header>` inside the hero `<section>`, which is inside `<main>`. The nav
   landmark still exists. Either move the header outside `<main>` or accept the
@@ -238,9 +243,9 @@ Findings:
   Promote them to `<h3>`.
 - Heading levels never skip on any route. `FaqAndFooterSection` uses h3 for
   footer columns after the FAQ h2, which is valid.
-- Landmarks present: one `main`, one `nav` per navigation region, one
-  `contentinfo` footer on `/about`, and a labelled `region` for the Judge
-  panel (`JudgePanel.tsx:318`).
+- Historical: the original audit found one main, one nav per navigation region,
+  one `contentinfo` footer on the old `/about` page, and a labelled region in the
+  old `JudgePanel`. The current pages carry skip links and one main each.
 
 ## 6. Motion audit
 
@@ -320,7 +325,7 @@ brand-consistency defect. P2 means polish or hardening.
 | `#14191E` | 9 | `#161B20` panel | Raised control surface |
 | `#2E363E` | 8 | `#36404A` hairline-strong | Control border |
 | `#B8C1CA` | 8 | `#A6B0B9` slate-light | Body copy; 8.39:1 either way |
-| `#0E1114` | 6 | `#111417` obsidian | Footer and Judge panel base |
+| `#0E1114` | 6 | `#111417` obsidian | Footer and Judge dashboard base |
 | `#1B2228` | 5 | `#161B20` panel | Hover and disabled surface |
 | `#3C4650` | 5 | `#36404A` hairline-strong | Separator and underline |
 | `#4A5560` | 5 | `#36404A` hairline-strong | Hover border |

@@ -77,6 +77,7 @@ export async function POST(request: Request) {
     const streamStartedAt = Date.now();
     let ttftMs: number | null = null;
     let reply = "";
+    let usedStall = false;
 
     try {
       for await (const chunk of streamMiraReply({
@@ -102,6 +103,7 @@ export async function POST(request: Request) {
       reply =
         stalls[0] ??
         "Sorry, this old landline dropped for a second. Say that again?";
+      usedStall = true;
     }
 
     const streamDoneAt = Date.now();
@@ -174,7 +176,7 @@ export async function POST(request: Request) {
 
     let ending: EndingResult | null = null;
 
-    if (next.chapter === 5) {
+    if (next.chapter === 5 && !usedStall) {
       const branch = next.endingBranch ?? resolveEnding(next.trust, next.flags.factCount);
       if (!next.flags.endingDelivered) {
         next = {

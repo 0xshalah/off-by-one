@@ -14,6 +14,8 @@ Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 | --- | --- |
 | Web app | `https://<your-domain>` - TODO: add deployed URL |
 | Judge mode | `https://<your-domain>/judge` (old `/?judge=1` links redirect) |
+| Ending dossier | `https://<your-domain>/ending?session=<session-key>` |
+| System docs | `https://<your-domain>/docs` |
 | PSTN number | `+1 <your-twilio-number>` - TODO: add live number |
 | Judge PIN | `JUDGE_PIN` - TODO: provide the PIN in the Devpost testing instructions |
 
@@ -68,14 +70,18 @@ The state machine, SQLite memory graph, trust math, gates, endings, reset, and j
 | Five-call arc, gates, trust, endings | Yes - deterministic server code | - |
 | Memory graph and session isolation | Yes - SQLite with WAL | - |
 | Judge dashboard, chapter seeding, reset | Yes - reads and writes the local graph | - |
-| Browser voice call | Twilio Voice JS SDK when configured | In-process mock leg under `SIMULATION_MODE=1` |
+| Call stage | Real Twilio Voice SDK controller and `/api/session/live` polling | Text simulation fallback under `SIMULATION_MODE=1` or when Twilio is unconfigured |
+| Browser voice call | Twilio Voice JS SDK when configured | Text simulation fallback when the voice leg is unavailable |
+| Transcript | SQLite turns polled by `/api/session/live` every 2 seconds | Text simulation writes the same turns through `/api/simulate/turn` |
+| Ending dossier | Real session data, real memory evidence, real Call 05 duration | `PROJECTED` or `PREVIEW` branch when no ending was delivered |
+| PSTN line status | `/api/twilio/pstn` reports provisioned or unprovisioned | Unprovisioned until a number is configured; no fake number or QR |
 | PSTN inbound number | Twilio number when provisioned | Not simulated |
 | Outbound callback | Twilio REST call when configured | Scripted local callback in simulation |
 | Mira dialogue | Gemini 2.5 Flash, GPT-4o-mini fallback | Scripted mock provider |
 | Voice | ElevenLabs Flash v2.5, Google Neural2 fallback | Mock TTS |
 | Latency telemetry | Measured stage timestamps | Synthetic samples through the same code path |
 
-The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every open defect and the definition of done.
+The core pages are integrated. `docs/PROJECT_AUDIT.md` tracks every open defect and the definition of done.
 
 ---
 
@@ -84,7 +90,9 @@ The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/` | GET | Switchboard Editorial landing page: public marketing entry. |
-| `/call` | GET | Browser voice call experience using the Voice JS SDK. |
+| `/call` | GET | Immersive call stage: three-column layout, Twilio Voice SDK controller with text simulation fallback, live transcript, memories, trust, mute and end controls, PSTN modal, ending CTA. |
+| `/ending` | GET | Post-Call-05 dossier: delivered or projected branch, real memory evidence, Call 05 duration, canonical epilogue, `.txt` transcript, judge JSON dossier. |
+| `/docs` | GET | Static system architecture: routes, TwiML template, six SQLite tables, failover, context budget, retention, known gaps. |
 | `/judge` | GET | Live Judge Dashboard: transcript, memory graph, trust and gates, latency, projected branch, relay status. |
 | `/about` | GET | Permanent redirect (308) to `/`. |
 | `/?judge=1` | GET | Permanent redirect (308) to `/judge` for old links. |
@@ -93,6 +101,10 @@ The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every
 | `/api/twilio/token` | GET | Mints a Voice grant for `client:web_<uuid>`. Returns 501 without Twilio. |
 | `/api/session/reset` | POST | Wipes one session and returns the fresh record. |
 | `/api/session/transcript` | GET | Full plain text transcript for one session; 404 for unknown keys. |
+| `/api/session/live` | GET | Read-only call snapshot: session, nodes, last 24 turns, last 24 events, callState, runtime. Never creates a session; 404 for unknown keys. |
+| `/api/session/summary` | GET | Read-only ending summary: session, all nodes, all turns, last 500 events, callState. Never creates a session; 404 for unknown keys. |
+| `/api/session/dossier` | GET | JSON attachment for judges and developers: ending view, session, nodes, turns, events, callState. |
+| `/api/twilio/pstn` | GET | PSTN line status: provisioned with number and display form, or unprovisioned. No secrets. |
 | `/api/judge/session` | GET | Session, nodes, turns, gates, events, latency, runtime, callState. |
 | `/api/judge/seed` | POST | Seeds chapter 1-5, including high/low trust variants. |
 | `/api/judge/callback` | POST | Places the browser callback; PIN-gated for PSTN. |
@@ -126,16 +138,24 @@ The v0.1 scaffold is still being completed. `docs/PROJECT_AUDIT.md` tracks every
       SQLite (WAL mode)
       sessions | memory_nodes | turns | events
                ^
-               |  /api/judge/*, /api/session/reset
+               |  /api/judge/*, /api/session/live, /api/session/reset
       Next.js UI
-      /  /call  /judge
+      /  /call  /ending  /docs  /judge
 ```
 
-The spoken reply never waits for a memory write. The fast path streams tokens to Twilio; the sidecar extracts structured facts, applies the trust delta, checks the hard gate, and pushes an event to the Judge panel.
+The spoken reply never waits for a memory write. The fast path streams tokens to Twilio; the sidecar extracts structured facts, applies the trust delta, checks the hard gate, and pushes an event to the Judge dashboard.
 
 ### Judge dashboard
 
-`/judge` is a dedicated workspace for judges. It shows the live transcript, the SQLite memory graph, the trust meter and chapter gates, turn latency, the projected Call 5 branch, and relay status. The page polls `/api/judge/session` every 2.5 seconds and reads the local SQLite graph and `call_state` row for the current session. If no live session exists, every panel carries a visible SAMPLE badge instead of presenting placeholder numbers as live. Old `/?judge=1` links permanently redirect here.
+`/judge` is a dedicated workspace for judges. It shows the live transcript, the SQLite memory graph, the trust meter and chapter gates, turn latency, the projected Call 5 branch, and relay status. The page polls `/api/judge/session` every 2.5 seconds and reads the local SQLite graph and `call_state` row for the current session. If no live session exists, the page carries a visible SAMPLE DATA badge and banner instead of presenting placeholder numbers as live. Its footer links to `/docs` and, when a session exists, to `/ending?session=...`. Old `/?judge=1` links permanently redirect here.
+
+### Ending dossier
+
+`/ending` is the post-Call-05 dossier. It reads `/api/session/summary` and labels the branch `YOUR ENDING` only when a branch was recorded and `endingDelivered` is true. Otherwise it shows a `PROJECTED` or `PREVIEW` state derived from the current trust and fact count. Evidence comes from real `memory_nodes`, the Call 05 duration comes from `call_state`, and the epilogue is the canonical text from `epilogueVoicemail()`. The page offers a `.txt` transcript and a labeled judge JSON dossier.
+
+### System docs
+
+`/docs` is a static, code-grounded architecture page. It lists the current routes, the TwiML template with environment labels, all six SQLite tables, the 2,000 ms LLM failover, TTS fallback through `/twiml/after`, the 7,200-character context cap (about 1,800 tokens, approximate), the manual 30-day turns and events purge with memory nodes retained, the real rate limits, and known gaps.
 
 ---
 
@@ -170,7 +190,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 ## Privacy
 
 - **No audio is stored.** Not on disk, not in object storage, not at the provider.
-- **Transcripts expire after 30 days.** A nightly purge deletes old `turns`.
+- **Transcripts are eligible for 30-day deletion.** The purge script is manual and its schedule is not verified. Memory nodes are retained by default so the five-call arc remembers the caller.
 - **No third-party analytics or tracking pixels.**
 - **No accounts.** Browser sessions are isolated by a local UUID; PSTN sessions by E.164 number.
 - A two-second operator pre-roll discloses the AI experience and live transcript before Mira speaks.
@@ -187,7 +207,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 | Voice | Google Neural2 during development; ElevenLabs Flash v2.5 for the demo and judging window, auto-fallback to Google at 85 percent of quota |
 | LLM | Gemini 2.5 Flash, pennies per hundred calls, with hard provider spending caps |
 
-**Anti-fraud guards:** a Twilio Console Usage Trigger at **$15** sends a webhook alert and auto-throttles TTS to Google Neural2. Browser callbacks are limited to 1/session/minute in Judge Mode and 1/hour publicly. PSTN outbound is limited to 1/number/hour with a hard global cap of 20 per day. Calls are capped at 6 minutes; the global cap is 50 calls/day. PSTN outbound callback requires `JUDGE_PIN` and geo permissions limited to US, CA, GB, AU, SG, ID.
+**Anti-fraud guards:** a Twilio Console Usage Trigger at **$15** sends a webhook alert and auto-throttles TTS to Google Neural2. Browser callbacks are limited to 1/session/minute in Judge Mode and 1/hour publicly. PSTN outbound is limited to 1/number/hour, with a hard cap of 20 outbound callbacks per day. Calls are capped at 6 minutes. There is no global 50 calls/day cap in the current code. PSTN outbound callback requires `JUDGE_PIN` and geo permissions limited to US, CA, GB, AU, SG, ID.
 
 ---
 
@@ -197,25 +217,26 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 .
 |-- src/
 |   |-- app/                 Next.js App Router routes
-|   |-- components/          landing ports, CallExperience, JudgePanel
+|   |-- components/          landing, call stage, ending dossier, PSTN modal, docs, dashboard
 |   |-- content/             canonical offbyone-landing.en.json
-|   |-- lib/                 types, config, db, schema.sql, state machine, telemetry
+|   |-- lib/                 types, config, db, schema.sql, state machine, telemetry, session-key, ending-view
 |   `-- server/              relay.ts, llm.ts, extraction.ts, prompts.ts
 |-- docs/
 |   |-- PRD.md               canonical product requirements (v2.3)
 |   |-- ARCHITECTURE.md      module contracts
-|   |-- DECISIONS.md         decision log D1-D13 and open questions
+|   |-- DECISIONS.md         decision log D1-D15 and open questions
 |   `-- PROJECT_AUDIT.md     defects, priorities, definition of done
 |-- data/                    SQLite database and metrics.jsonl at runtime
 |-- off-by-one-brand-kit/    logo, icons, favicons, tokens, guidelines
 |-- off-by-one-full-landing-kit/   section mockups, assets, React components
 |-- off-by-one-hero-handoff/       hero-only historical handoff
+|-- off-by-one-dashboard-kit/      Live Judge Dashboard handoff assets
 |-- .env.example             every environment variable, no secrets
 |-- LICENSE                  MIT
 `-- package.json
 ```
 
-The three design kits are preserved as delivered. The app reads the canonical content JSON from `src/content/`; it does not import directly from the kit folders.
+The design kits, including the dashboard kit, are preserved as delivered. The app reads the canonical content JSON from `src/content/`; it does not import directly from the kit folders.
 
 ---
 
@@ -229,5 +250,5 @@ MIT. See `LICENSE`.
 
 - The demo video is 2:50, public on YouTube, cold open on a live call, no intro logo and no background music.
 - The PSTN number stays live through February 16, 2027.
-- Transcript export is plain text (`.txt`) to match the no-audio privacy story.
+- Transcript export is plain text (`.txt`) for the public product to match the no-audio privacy story. The Judge dashboard offers a labeled JSON artifact, and the ending dossier also offers a judge JSON dossier; both are developer artifacts, not the public transcript export.
 - `docs/PRD.md` is the product source of truth; `docs/DECISIONS.md` records every deviation, including `flags_json` in the sessions table.

@@ -124,7 +124,7 @@ Statuses in this document were checked against both the kit source and the scaff
 | L9 | Six files are JPEG data with `.png` extensions | `01-section-mockups-hq/00-generative-style-guide.png` through `05-faq-and-footer-reference.png` all start with `ff d8 ff e0` (JPEG SOI + JFIF), not the PNG signature `89 50 4e 47`. | Mislabeled assets break image pipelines that trust extensions and look sloppy in a handoff kit. | `open` |
 | L10 | 4.85 MB unused PNG hero image | `02-production-visual-assets/images/kitchen-landline-hero.png` is 4,849,063 B. Both hero components reference `kitchen-landline-hero.webp` (`OffByOneHero.tsx:178`); nothing references the PNG. | Dead weight in the repo and in any naive asset copy. | `open` |
 | L11 | `pattern-procedural-topology.svg` is unused | `02-production-visual-assets/svg/pattern-procedural-topology.svg` (2,063 B) is not referenced by any component, JSON, or CSS. | Inventory noise; either use it or drop it. | `open` |
-| L12 | Static sample telemetry conflicts with PRD targets | `offbyone-landing.en.json:261-285` shows p95 842 ms, p50 540 ms, TTS first byte 210 ms. PRD section 6.4 targets p50 ~850 ms total and p95 1500 ms. | Presented as live Judge View data, the numbers are fabricated and better than the engineering targets. A judge who compares them to the PRD sees a credibility gap. | `decision needed` |
+| L12 | Static sample telemetry conflicts with PRD targets | `offbyone-landing.en.json:261-285` shows p95 842 ms, p50 540 ms, TTS first byte 210 ms. PRD section 6.4 targets p50 ~850 ms total and p95 1500 ms. | Presented as live Judge View data, the numbers are fabricated and better than the engineering targets. A judge who compares them to the PRD sees a credibility gap. | `mitigated: SAMPLE badge until telemetry is real (D13)` |
 | L13 | Demo actions point at `/judge` and use JSON export language | `offbyone-landing.en.json:293` labels the action `"Download Session Log JSON"`; `:291` and `:359` link to `/judge`. | Conflicts with the canonical `.txt` export and `?judge=1` decisions. | `fixed in v0.1 scaffold` |
 
 ---
@@ -176,10 +176,10 @@ Statuses in this document were checked against both the kit source and the scaff
 | P0-1 | Superseded by D12: `/` is the Switchboard landing, `/call` is the product, `/judge` is the dashboard. | Routes render as specified; `/about` and `/?judge=1` redirect. |
 | P0-2 | Retire `offbyone-hero.en.json`; one canonical `offbyone-landing.en.json` under `src/content/`. | Only one content JSON exists in `src/`; hero reads `theArc.chapters`. |
 | P0-3 | Ship a working TwiML handler with valid XML. | `POST /twiml/voice` returns parseable XML; no Markdown autolinks; every `&` is `&amp;`. |
-| P0-4 | Wire the hero and judge controls or remove them. | `Call by Phone` either starts a call or is gone; `Download Session Log` downloads the `.txt`; reset awaits the API and reports the real result. |
+| P0-4 | Closed by core pages: the call stage's `Call by Phone` opens the PSTN modal and the judge controls are wired. | `/api/twilio/pstn` returns provisioned or unprovisioned with no fake number or QR; `.txt` export and reset report the real API result. |
 | P0-5 | Fix the step 04 diagram frame. | `object-contain` or a matching aspect ratio; all five call labels visible at 320 px. |
 | P0-6 | Add mobile navigation. | Nav usable at 320 px and 768 px. |
-| P0-7 | Make judge telemetry real or clearly labelled sample. | Judge panel reads `/api/judge/session`; no fabricated numbers presented as live. |
+| P0-7 | Make judge telemetry real or clearly labelled sample. | Judge dashboard reads `/api/judge/session`; no fabricated numbers presented as live. |
 
 ### P1 - quality and accessibility
 
@@ -225,7 +225,7 @@ Closed after the scaffold and the four build waves:
 - Tests: 128 passing across unit, prompt, route, relay, and maintenance suites.
 
 Still open: kit asset hygiene (L9-L11, H5-H6), sample telemetry instrumentation (L12),
-live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN callback panel, global
+live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN outbound callback panel, global
 50 calls/day cap, Twilio webhook signature validation, and a measured p95.
 
 ### 6.2 Dashboard and IA (IA v2.3)
@@ -244,12 +244,32 @@ live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN callback panel, global
 - Historical kit-audit rows (L13, H3, H4, P2) keep their v0.1 wording; D12 is the
   current route contract.
 
+### 6.3 Core pages integration (IA v2.3)
+
+- `/call` now uses `useCallSession` and `CallStageView` with a real Twilio Voice
+  SDK controller and a text simulation fallback. `CallExperience` is retained
+  for rollback only.
+- `/ending` builds the dossier from stored data. `YOUR ENDING` appears only when
+  `endingBranch` and `endingDelivered` agree; otherwise the page shows
+  `PROJECTED` or `PREVIEW`. Evidence comes from real `memory_nodes`, and there is
+  no five-call history table.
+- `/docs` is a static, code-grounded architecture page. It documents six SQLite
+  tables, the 2,000 ms LLM failover, TTS fallback through `/twiml/after`, the
+  7,200-character context cap, the manual 30-day purge, real rate limits, and
+  known gaps.
+- `#call-pstn` reads `/api/twilio/pstn` and reports `provisioned` or
+  `unprovisioned`. It shows no fake number or QR.
+- The dashboard stepper is read-only and exposes `aria-current="step"`. No seed
+  button is present; `/api/judge/seed` remains the only chapter seeding path.
+- This note does not close G1-G5. Live Twilio, Gemini, and ElevenLabs
+  verification remains open.
+
 ## 7. Definition of done
 
-- [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/call`, and `/judge`; `/about` and `/?judge=1` return permanent redirects.
+- [ ] A fresh clone with `SIMULATION_MODE=1` builds and serves `/`, `/call`, `/ending`, `/docs`, and `/judge`; `/about` and `/?judge=1` return permanent redirects.
 - [ ] Only one landing content JSON exists in `src/content/`, and no component imports `offbyone-hero.en.json`.
 - [ ] `POST /twiml/voice` returns valid XML with plain URLs and escaped ampersands.
-- [ ] No dead controls: every button in the hero, judge panel, and footer either works or is removed.
+- [ ] No dead controls: every button in the hero, judge dashboard, and footer either works or is removed.
 - [ ] Judge telemetry is live or explicitly labelled as sample data.
 - [ ] Contrast passes 4.5:1 for all normal text at 320 px and desktop.
 - [ ] Tabs expose `aria-controls`, panels, and keyboard behavior; one `<main>` per page.
@@ -257,5 +277,5 @@ live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN callback panel, global
 - [ ] No JPEG data behind a `.png` extension; no unreferenced asset over 500 KB.
 - [ ] PWA manifest has `start_url` and `scope`.
 - [ ] Fonts are bundled and the build passes offline.
-- [ ] `docs/PRD.md`, `docs/DECISIONS.md`, and the shipped code agree on routes, pacing, export format, and the `flags_json` deviation.
+- [ ] `docs/PRD.md`, `docs/DECISIONS.md`, and the shipped code agree on routes, pacing, export format, ending dossier policy, and the `flags_json` deviation.
 - [ ] No em or en dashes in source, content, or docs.

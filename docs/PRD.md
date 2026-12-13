@@ -16,6 +16,8 @@
 
 **v2.3 (IA)** - Information architecture: `/` is the Switchboard landing, `/call` is the call experience, and `/judge` is the Live Judge Dashboard. `/about` permanently redirects to `/`, and `/?judge=1` permanently redirects to `/judge`. Requirements in sections 4 through 13 are unchanged.
 
+**v2.3 (core pages addendum)** - Adds `/ending`, `/docs`, and the `#call-pstn` modal to the route and access-path map. `/call` is the immersive call stage with a text simulation fallback. The ending dossier labels delivered, projected, and not-delivered states. Fiction, gates, trust, and privacy requirements are unchanged.
+
 **v2.2** completes sections 6.2 through 13 (the previous source file was truncated at 6.1), fixes formatting defects (Markdown autolinks inside the TwiML block, three stray code fences, a trailing chat artifact), and aligns the milestone and acceptance wording. No product decisions changed from v2.1.
 
 ---
@@ -48,7 +50,7 @@
 - **No speech-to-speech models:** Text-in/text-out via Conversation Relay gives deterministic control over state transitions, guardrails, and structured memory.
 - **No raw audio DSP / custom EQ:** Intimate landline feel is achieved through close-mic ElevenLabs voice selection, delivery settings, and telephony bandwidth rather than Media Streams audio processing.
 - **No user accounts or login walls:** Instant access via isolated browser session UUIDs or E.164 caller IDs.
-- **No audio recording stored:** Transcript text only (auto-purged on a 30-day TTL).
+- **No audio recording stored:** Transcript text only (30-day retention policy; the purge script is manual and its schedule is not verified).
 - **Single submission:** No second hackathon project unless a teammate joins before 2026-12-19.
 
 ---
@@ -105,7 +107,7 @@ The LLM improvises dialogue freely within a chapter, while **chapter progression
 - **Graph Schema:**
   - `sessions`: `session_key`, `chapter` (1-5), `trust` (0-100, clamped), `caller_name`, `ending_branch`, `active_config_json`, `updated_at`.
   - `memory_nodes`: `id`, `session_key`, `kind` (`person` | `place` | `promise` | `contradiction` | `object`), `summary`, `verbatim`, `chapter`, `confidence`, `created_at`.
-  - `turns`: `id`, `session_key`, `chapter`, `role` (`caller` | `mira`), `text`, `ttft_ms`, `tts_first_byte_ms`, `total_turn_ms`, `created_at` (30-day TTL nightly purge).
+  - `turns`: `id`, `session_key`, `chapter`, `role` (`caller` | `mira`), `text`, `ttft_ms`, `tts_first_byte_ms`, `total_turn_ms`, `created_at` (30-day retention; manual purge script, schedule unverified).
 - **Context Injection Budget:** System prompt + current chapter objective + all `person`/`promise`/`contradiction` nodes + last 12 verbatim turns. Hard cap: **1,800 input tokens**.
 
 ---
@@ -187,14 +189,28 @@ Every turn logs stage timestamps to `metrics.jsonl` and streams rolling p50/p95 
 
 ## 7. Judge Mode (`/judge`)
 
-The public entry point `/` is the Switchboard Editorial landing page. The immersive call experience lives at `/call`: dark landline aesthetic, a single **Pick Up - Off by One** button, and the live phone UI. The dedicated judge workspace lives at `/judge` and shows live engineering telemetry. `/about` permanently redirects to `/`, and `/?judge=1` permanently redirects to `/judge`, so older links keep working. The dashboard shows:
+The public entry point `/` is the Switchboard Editorial landing page. The immersive call stage lives at `/call`. The judge workspace lives at `/judge`. `/about` permanently redirects to `/`, and `/?judge=1` permanently redirects to `/judge`, so older links keep working.
 
-* **Chapter Jump Buttons (1-5):** Pre-seeds the SQLite graph to each chapter's exact entry state in one click (including a preset High-Trust vs. Low-Trust toggle for Call 5).
-* **`Trigger Callback (5s)`:** Fires a real Twilio incoming call directly to the browser (`client:web_<uuid>`) in 5 seconds instead of the public ~90-second delay.
-* **`Simulate WS Drop`:** Optional button to verify mid-call reconnect recovery on demand.
+The product surfaces are:
+
+* `/` - Switchboard landing.
+* `/call` - immersive call stage: three-column layout, Twilio Voice SDK controller, text simulation fallback, live transcript, memories, trust, mute and end controls, `#call-pstn` modal, and an ending CTA.
+* `/ending` - post-Call-05 dossier.
+* `/docs` - static system architecture page.
+* `/judge` - Live Judge Dashboard.
+
+The call stage polls `/api/session/live` for transcript and state. If Twilio is not configured or the voice leg fails, the same page exposes a text simulation that drives the same session state machine. The `#call-pstn` modal reads `GET /api/twilio/pstn` and shows an honest `provisioned` or `unprovisioned` state; it never shows a fake number or QR code.
+
+The ending dossier reads the stored session. It labels the branch `YOUR ENDING` only when an ending branch was recorded and `endingDelivered` is true. Otherwise it shows a `PROJECTED` or `PREVIEW` branch derived from the current trust and fact count. If Call 05 ended without a branch, the dossier states that no ending was delivered. Evidence comes from real `memory_nodes`; there is no five-call history table.
+
+The dashboard shows:
+
+* **5-Call Stepper (1-5):** Read-only chapter progress with Arrow/Home/End focus movement and `aria-current="step"`. It does not seed a session; chapter seeding remains available through `POST /api/judge/seed`.
+* **`Trigger Callback`:** Places a real Twilio incoming call to the browser (`client:web_<uuid>`) immediately. Register the browser in `/call` for the same session first. A configured `JUDGE_PIN` is verified server-side; the public rate window applies when no PIN is configured.
+* **Live Telemetry Panels:** Real-time memory graph nodes popping in as spoken, Trust Meter (0-100), Active Chapter & Gate Status, Dynamic Config State, and rolling p50/p95 latency. Reconnect testing is done through the relay integration test or a manual drop; the new read-only dashboard does not expose a Simulate WS Drop control.
 * **`Reset Memory`:** Wipes the current session's SQLite graph and restarts at Call 1.
 * **Live Telemetry Panels:** Real-time memory graph nodes popping in as spoken, Trust Meter (0-100), Active Chapter & Gate Status, Dynamic Config State, and rolling p50/p95 latency.
-* **`Export Transcript (.txt)`:** Downloads text transcript only (demonstrating no audio storage).
+* **`Export JSON`:** Downloads a labeled judge session artifact. The canonical public text export remains the ending dossier's `.txt` download.
 
 ---
 
@@ -206,10 +222,12 @@ The public entry point `/` is the Switchboard Editorial landing page. The immers
 | **Permanent Twilio PSTN Inbound Number** | **Required by Rules** | Kept live through Feb 16, 2027. Included directly in Devpost submission form. |
 | **Optional PSTN Outbound Callback** | **PIN-Gated Only** | Protected by `JUDGE_PIN` (provided in Devpost testing instructions) to mitigate toll fraud. Restricted via Twilio Geo Permissions to US, CA, GB, AU, SG, ID. |
 
+The call stage exposes the phone access path through the `#call-pstn` modal. It reads `GET /api/twilio/pstn` and reports `provisioned` with the real number or `unprovisioned` with no number and no QR code.
+
 **Mandatory Anti-Fraud Guards:**
 
-* Rate limits: Browser callback max 1/session/min in Judge Mode (1/hour public); PSTN outbound max 1/number/hour, hard global cap of **20 outbound PSTN calls/day**.
-* Call duration hard cap: **6 minutes** per call; global cap **50 calls/day**.
+* Rate limits: Browser callback max 1/session/min in Judge Mode (1/hour public); PSTN outbound max 1/number/hour; hard cap of **20 outbound callbacks/day total** across browser and PSTN.
+* Call duration hard cap: **6 minutes** per call. The global **50 calls/day** cap remains planned and is not implemented in code.
 * Twilio Console **Usage Trigger** set at **$15** (webhook alert + auto-throttle to Google Neural2 fallback).
 * No secrets committed to repo (enforced via `.env.example` + pre-commit secret scan).
 
@@ -229,7 +247,7 @@ The public entry point `/` is the Switchboard Editorial landing page. The immers
 
 ## 10. Privacy, Legal & Repo Standards
 
-* **Privacy:** No audio files saved on disk or cloud. Text transcripts auto-expire after 30 days. No third-party tracking/analytics.
+* **Privacy:** No audio files saved on disk or cloud. Text transcripts are eligible for 30-day deletion; the purge script is manual and its schedule is not verified. Memory nodes are retained by default. No third-party tracking/analytics.
 * **Consent:** Clear one-line disclosure below the browser Call button + 2-second operator pre-roll (*"Off by One. AI voice experience. Live transcript enabled; no audio is stored."*) before Mira connects.
 * **Copyright Hygiene:** No background music; ringback tone is CC0 or synthesized locally.
 * **Repo Standards (Stage 1 Pass/Fail Gate):**

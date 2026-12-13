@@ -85,7 +85,7 @@ runtime behavior: a drifting string is a product defect, not a copy tweak.
 
 ## 3. Manual QA script for five calls
 
-Use `?judge=1` and the judge seed controls to force trust and facts when needed.
+Use `/judge` and `POST /api/judge/seed` to force trust and facts when needed. The dashboard stepper is read-only; seeding is API-only.
 Trust values are extraction-driven bands from PRD 4.3, not exact assertions. A
 neutral but polite call can land at the low end of a band.
 

@@ -28,6 +28,8 @@ Fill every field. A missing field can reject the entry before a judge ever calls
 | Video URL | `https://youtu.be/<video-id>` | Public YouTube, 2:50 or less | placeholder |
 | Live app URL | `https://<app-domain>` | Deployment | placeholder |
 | Judge mode URL | `https://<app-domain>/judge` | Deployment | placeholder |
+| Ending dossier URL | `https://<app-domain>/ending?session=<session-key>` | `/ending` after Call 05 | placeholder |
+| System docs URL | `https://<app-domain>/docs` | Static `/docs` page | ready |
 | PSTN number | `+1 <number>` in E.164 or readable form | Twilio Console | placeholder |
 | Judge PIN | `<judge-pin>` | Hosting secret `JUDGE_PIN` | placeholder |
 | Testing instructions | See section 2 | This document | draft ready |
@@ -88,23 +90,38 @@ with Mira. Open https://<app-domain>/judge in a second tab for the dashboard:
 memory graph, trust, chapter, and latency in real time. Old /?judge=1 links
 redirect to /judge.
 
+After Call 05, open https://<app-domain>/ending?session=<session-key> for the
+ending dossier. The branch is labeled YOUR ENDING only when an ending was
+delivered; otherwise it shows PROJECTED or PREVIEW. The dossier links to a .txt
+transcript and a labeled judge JSON dossier.
+
+Open https://<app-domain>/docs for the static system architecture.
+
 2. Phone
 Call +1 <number>. You will hear a 2-second disclosure, then Mira answers.
 No audio is stored. Standard call rates may apply.
+The in-app "Call by Phone" control opens a modal backed by /api/twilio/pstn. If
+the line is not provisioned at testing time, the modal says so and shows no
+number and no QR.
 
 Judge controls:
-- Enter the PIN <judge-pin> in the Judge panel before using the callback. When
-  JUDGE_PIN is set, the callback rejects a missing or wrong PIN.
+- Enter the PIN <judge-pin> in the Judge dashboard before using the callback.
+  When JUDGE_PIN is set, the callback rejects a missing or wrong PIN.
 - "Trigger Callback" calls the browser back. Wait at least 60 seconds between
   attempts.
-- "Seed" jumps to any chapter and to the high-trust or low-trust Call 5 preset.
+- The judge seed API can jump to any chapter and to the high-trust or low-trust
+  Call 5 preset; the current dashboard does not expose a seed button.
 - "Reset Memory" starts the current browser session over at Call 1.
-- "Export Transcript (.txt)" downloads text only.
+- "Export JSON" downloads the dashboard session artifact. The ending dossier
+  offers the canonical `.txt` transcript.
 
 Known limits at submission:
-- "Export Transcript (.txt)" downloads the full session text.
-- The panel's "Trigger Callback" calls the browser. A PSTN outbound callback is
-  available through the callback API with mode "pstn", not through the panel UI.
+- The dashboard "Export JSON" is a judge artifact. The ending dossier's
+  "Download transcript (.txt)" is the canonical text export; it never includes
+  audio.
+- The dashboard's "Trigger Callback" calls the browser. A PSTN outbound callback
+  is available through the callback API with mode "pstn", not through the
+  dashboard UI.
 - The callback rings immediately; a five-second scheduled delay is not
   implemented.
 
@@ -198,16 +215,22 @@ credibility and matches `README.md`.
 | --- | --- | --- |
 | Five-call arc, gates, trust, endings | Yes, deterministic server code | - |
 | Memory graph and session isolation | Yes, SQLite with WAL | - |
-| Judge panel, chapter seeding, reset | Yes | - |
-| Browser voice call | Live Twilio Voice SDK | In-process mock only with `SIMULATION_MODE=1` |
-| PSTN inbound number | Live Twilio number | Not simulated |
-| Browser callback | Live Twilio REST call | Scripted local callback in simulation |
-| PSTN outbound callback | Live Twilio REST call via `mode: "pstn"` and a destination; requires `JUDGE_PIN`; API only, no panel UI | Not simulated |
+| Judge dashboard and reset | Yes | - |
+| Chapter seeding | `POST /api/judge/seed`; API only, no dashboard button | - |
+| Call stage | Real Twilio Voice SDK controller and `/api/session/live` polling | Text simulation fallback under `SIMULATION_MODE=1` or when Twilio is unconfigured |
+| Browser voice call | Twilio Voice JS SDK when configured | Text simulation fallback when the voice leg is unavailable |
+| Transcript | SQLite turns polled by `/api/session/live` every 2 seconds | Text simulation writes the same turns through `/api/simulate/turn` |
+| Ending dossier | Real session data, real memory evidence, real Call 05 duration | `PROJECTED` or `PREVIEW` branch when no ending was delivered |
+| PSTN line status | `/api/twilio/pstn` reports provisioned or unprovisioned | Unprovisioned until a number is configured; no fake number or QR |
+| PSTN inbound number | `+1 <number>` when provisioned | Not simulated; unprovisioned until configured |
+| Browser callback | Twilio REST call when configured | Scripted local callback in simulation |
+| PSTN outbound callback | Twilio REST call when configured, via `mode: "pstn"` and a destination; requires `JUDGE_PIN`; API only, no dashboard field | Not simulated |
 | Mira dialogue | Gemini 2.5 Flash with GPT-4o-mini fallback | Scripted mock provider when unconfigured |
 | Voice | ElevenLabs Flash v2.5 with Google Neural2 fallback | Mock TTS |
 | Latency | Measured `totalTurnMs` samples | Synthetic samples in simulation |
 | First-audio p95 | `<measured / not measured>` | Do not claim 1,500 ms unless measured |
 | Transcript export | Text only, full session | - |
+| Judge JSON dossier | JSON attachment from `/api/session/dossier`; labeled developer artifact | - |
 | 30-day purge | Script implemented for turns and events; deployed schedule unverified; memory nodes kept by default | State the real policy |
 
 The judge may open the repo and run `SIMULATION_MODE=1`. That is a feature, not a
@@ -266,7 +289,7 @@ in a row that the Devpost description claims.
 | 4 | Two concurrent browser sessions keep isolated graphs and callbacks | Two profiles, simultaneous calls, compare panels | Screenshot and node counts per session | not yet verified |
 | 5 | Barge-in yields within about 400 ms on 3 consecutive Call 4 tests | Stopwatch on raw audio, 3 takes | Three timings and clips | not yet measured |
 | 6 | Mid-call disconnect recovers without wiping SQLite session state | Drop the socket, reconnect, compare trust and nodes | Before and after panel screenshots, call SID | blocked: no drop trigger, resume line planned |
-| 7 | PSTN outbound callback rejects requests without `JUDGE_PIN`; rate limits enforced | Curl `mode:"pstn"` without PIN, wrong PIN, correct PIN; restart and retry; check `outbound_calls` | HTTP status matrix and persistence proof | implemented: PIN required for PSTN, SQLite caps; panel UI pending; `x-judge-mode` header needs review |
+| 7 | PSTN outbound callback rejects requests without `JUDGE_PIN`; rate limits enforced | Curl `mode:"pstn"` without PIN, wrong PIN, correct PIN; restart and retry; check `outbound_calls` | HTTP status matrix and persistence proof | implemented: PIN required for PSTN, SQLite caps; dashboard UI pending; `x-judge-mode` header needs review |
 | 8 | No audio files stored on disk; transcript export works | `find /data -type f`; download the full export; inspect | File listing and `.txt` sample | export works for the full session; purge script exists, schedule unverified |
 | 9 | Fresh `git clone` runs a first local call in under 60 seconds following README | New machine or clean directory, time the quickstart | Screen recording and timing | not yet verified |
 | 10 | No leaked secrets in `git log`; MIT license badge visible on GitHub About | `gitleaks`, repo About panel | Scan output and screenshot | scan planned, license present |
@@ -316,6 +339,9 @@ in a row that the Devpost description claims.
 ### 8.1 Two hours before
 
 - [ ] Open `/call` logged out. Press Pick Up. Confirm a live call.
+- [ ] Open `/ending` after a seeded Call 5 and confirm the branch label matches the delivered state.
+- [ ] Open `/docs` and confirm no `app.example.com` or `{{}}` placeholders appear.
+- [ ] Open the `#call-pstn` modal and confirm it reports the real provisioned or unprovisioned state with no fake number or QR.
 - [ ] Call the PSTN number from a phone that is not on the project Wi-Fi.
 - [ ] Trigger the browser callback with the PIN.
 - [ ] Confirm the video URL plays logged out, unmuted, and under 2:50.

@@ -78,7 +78,9 @@ Each entry records the decision, the context that forced it, the rationale, and 
 
 ## D5 - Transcript export is `.txt`
 
-**Decision.** The judge action downloads a plain text transcript named with the session key and date, for example `off-by-one-transcript-web_abc123.txt`. There is no JSON export in the product UI.
+**Status:** the public product export remains `.txt`. D14 and D15 add labeled judge JSON artifacts; they do not replace this decision.
+
+**Decision.** The public product action downloads a plain text transcript named with the session key and date, for example `off-by-one-transcript-web_abc123.txt`. The public product export is `.txt`; labeled judge JSON artifacts are a separate developer surface.
 
 **Context.** PRD section 7 says `Export Transcript (.txt)` and frames it as proof that no audio is stored. The landing kit label says `Download Session Log JSON` (`offbyone-landing.en.json:288`).
 
@@ -86,7 +88,7 @@ Each entry records the decision, the context that forced it, the rationale, and 
 
 **Consequences.**
 - The export route reads `turns` for the session, orders by `created_at`, and streams `text/plain; charset=utf-8`.
-- JSON remains available to developers through the judge session API, but not as the advertised judge action.
+- JSON remains available through the judge session API and labeled judge artifacts, but not as the advertised public transcript action.
 - Resolves audit P4 and L13.
 
 ---
@@ -169,8 +171,9 @@ simplifies Fly and Railway.
 
 **Decision.** Outbound callback limits are stored in SQLite and survive process
 restarts. The limits are 1 per session per minute in Judge Mode, 1 per hour for
-public browser callbacks, 1 per PSTN number per hour, 20 outbound PSTN calls per
-day globally, and a global 50 calls per day cap.
+public browser callbacks, 1 per PSTN number per hour, and 20 outbound callbacks
+per day globally across browser and PSTN. The PRD's global 50 calls per day cap
+is planned and is not implemented in the current code.
 
 **Context.** The v0.1 callback route used a `Map` in process memory. A restart
 or a second process resets the toll-fraud guard.
@@ -244,9 +247,56 @@ the panel payload.
 **Consequences.**
 - `call_state` stores one row per session with `active`, `started_at`, `updated_at`, and `last_event`.
 - `/api/judge/session` returns `runtime` and `callState` beside the existing session, nodes, turns, gates, events, and latency fields.
-- Every dashboard panel labels its source and shows SAMPLE whenever the session is absent or inactive.
+- When no session exists or the first payload fails, the page shows a visible SAMPLE DATA badge and banner. An existing session with no active call is labeled LIVE DATA plus CALL ENDED or NO CALL; it is not relabeled as sample.
 - Unmeasured metrics remain "not measured"; they are never replaced with synthetic live values.
 - P0-7 is mitigated by the badge until real first-byte and relay instrumentation ships.
+
+---
+
+## D14 - Core pages integration: one `/call`, kit visuals, real data, simulation fallback, no fake phone or stats
+
+**Decision.** The integrated core pages are:
+
+- `/call` is the single call surface. It uses `useCallSession` and `CallStageView`; the older `CallExperience` is retained for rollback only.
+- The stage keeps the kit's three-column visual language and reads real session data from `GET /api/session/live` every 2 seconds while a call is active or the voice leg is registered.
+- The Twilio Voice SDK controller is preferred. If Twilio is unconfigured, the token is rejected, or the device fails to register, the same page exposes a text simulation through `POST /api/simulate/turn` against the same session state machine.
+- The `#call-pstn` modal reads `GET /api/twilio/pstn`. It shows `provisioned` with the real number, or `unprovisioned` with no number and no QR code. It never invents a phone line.
+- `/ending` and `/docs` are core pages. `/ending` is the post-Call-05 dossier. `/docs` is the static system architecture page.
+- No core page presents a fake phone number, QR code, latency figure, stat, or success message.
+
+**Context.** The v0.1 `/call` route rendered the older `CallExperience` and the judge panel carried the main telemetry. The kit handoff added a three-column stage, an ending dossier, a PSTN modal, and a docs page. The integration had to keep the visuals without presenting design-sample data as live.
+
+**Rationale.** One call surface prevents duplicated call state. A simulation fallback keeps the state machine testable without credentials. A status modal backed by configuration is more honest than a hardcoded number or QR.
+
+**Consequences.**
+- `/call` owns the call controller and no longer renders `CallExperience`. `CallExperience` stays in the tree for rollback.
+- `/api/session/live` is read-only and returns 404 for an unknown session. It never creates a row.
+- `/api/twilio/pstn` returns only the E.164 number and a display form. It never returns account credentials or `JUDGE_PIN`.
+- The PSTN modal must report `unprovisioned` until the deployed environment has a valid number.
+- Docs and demo instructions use `/call` for the call UI and `/judge` for the dashboard.
+
+---
+
+## D15 - Ending dossier read model: delivered only when the branch and flag agree
+
+**Decision.** `src/lib/ending-view.ts` builds the ending dossier from stored data:
+
+- `delivered` is true only when `session.endingBranch !== null` and `session.flags.endingDelivered === true`. The branch is labeled `YOUR ENDING`.
+- When `session.endingBranch === null`, the dossier uses `resolveEnding(session.trust, session.flags.factCount)` for a `PROJECTED` or `PREVIEW` branch. It does not claim that ending was delivered.
+- When a branch is stored but `endingDelivered` is false, the dossier shows the recorded branch and states that the ending was not delivered.
+- Evidence comes from real `memory_nodes`, highest confidence first, capped at six. No synthetic quotes.
+- Call 05 duration comes from `call_state.started_at` and `call_state.updated_at`; it is null when either timestamp is missing or invalid.
+- There is no five-call history table. `sessions` is one row per session key, and `turns` is the only per-conversation row set.
+
+**Context.** The landing kit and older judge views could show a branch or duration before a call delivered one. The dossier needs to distinguish an achieved ending from a projection without inventing evidence.
+
+**Rationale.** A judge can read the real outcome, the projected outcome, and the missing-ending state without guessing which one is live. Deriving everything from the stored session keeps the page reproducible.
+
+**Consequences.**
+- The branch switcher shows `YOUR ENDING` for the delivered branch and `PROJECTED` or `PREVIEW` for other branches.
+- The dossier APIs are read-only: `/api/session/summary` and `/api/session/dossier` never create a session.
+- D5 still holds: the public product transcript export is `.txt`. The JSON dossier is a labeled judge and developer artifact, not the advertised transcript export.
+- The dossier offers a reset that sends a JSON body with the session key and returns to Call 01.
 
 ---
 

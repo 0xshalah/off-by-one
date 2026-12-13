@@ -16,8 +16,8 @@ disagree about an emergency step, the runbook wins.
 **No audio is ever stored.** The relay receives Twilio Conversation Relay text
 events and writes transcript text plus telemetry fields. There is no audio file,
 no recording URL, and no media bucket in this project. The pre-roll says "no
-audio is stored" and the Judge panel exports `.txt` only (PRD sections 3, 10 and
-13).
+audio is stored" and the ending dossier exports `.txt` while the Judge dashboard
+exports a labeled JSON artifact with no audio (PRD sections 3, 10 and 13).
 
 What exists on the persistent volume:
 
@@ -35,8 +35,9 @@ PRD and the Devpost description in the same change. Do not store audio quietly.
 
 ## 1. Retention policy
 
-The 30 day text TTL comes from PRD section 5 (`turns`) and section 10 ("text
-transcripts auto-expire after 30 days").
+The 30 day text TTL comes from PRD section 5 (`turns`) and section 10 (text
+transcripts are eligible for 30-day deletion; the purge script is manual and its
+schedule is not verified).
 
 | Table | Default retention | Why |
 | --- | --- | --- |
@@ -277,9 +278,9 @@ npx tsx -e "import {openDatabase} from './src/lib/db'; import {integrityCheck,da
 ```
 
 Expected: `integrity: ok`, plausible row counts, and no new `-wal` until the app
-writes. Then open `/judge`, load a known session, place one test call, and
-re-enable the number webhook. Record the restore time, the backup stamp, and any
-lost turns in the incident log.
+writes. Then open `/call`, place one test call, and load the same session in
+`/judge` to confirm. Re-enable the number webhook. Record the restore time, the
+backup stamp, and any lost turns in the incident log.
 
 `integrityCheck` returns `{ ok, result }`. `databaseStats` returns
 `sessions`, `turns`, `nodes`, `events`, `outboundCalls` and logical `bytes`
