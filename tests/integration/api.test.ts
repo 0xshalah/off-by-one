@@ -474,6 +474,7 @@ describe("POST /twiml/voice", () => {
 
     const xml = await response.text();
     expect(xml).toContain("<ConversationRelay");
+    expect(xml).toMatch(/<ConversationRelay[^>]*applicationReconnect="true"/);
     expect(xml).toContain("interruptSensitivity");
     expect(xml).toContain("&amp;");
     // A raw ampersand between query parameters would be invalid XML.
@@ -495,6 +496,7 @@ describe("POST /twiml/after", () => {
     expect(response.status).toBe(200);
     const xml = await response.text();
     expect(xml).toContain('ttsProvider="Google"');
+    expect(xml).toMatch(/<ConversationRelay[^>]*applicationReconnect="true"/);
     expect(unbalancedTag(xml)).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ import { loadConfig } from "../lib/config";
 import {
   addMemoryNode,
   addTurn,
+  getCallState,
   getOrCreateSession,
   getSession,
   listMemoryNodes,
@@ -52,6 +53,7 @@ const SILENCE_MS = 8_000;
 const CAP_WARNING_MS = 5 * 60_000 + 15_000;
 const CAP_END_MS = 6 * 60_000;
 const MAX_SESSION_KEY = 200;
+const HEARTBEAT_MS = 25_000;
 
 interface CallState {
   sessionKey: string;
@@ -70,6 +72,7 @@ interface CallState {
 
 const callStates = new WeakMap<WebSocket, CallState>();
 const judgeSockets = new Set<WebSocket>();
+const socketAlive = new WeakMap<WebSocket, boolean>();
 
 function relayPort(): number {
   try {
@@ -288,7 +291,12 @@ function markEndingDelivered(state: CallState): void {
 function armCallCap(state: CallState, socket: WebSocket): void {
   state.capWarningTimer = clearTimer(state.capWarningTimer);
   state.capEndTimer = clearTimer(state.capEndTimer);
-  state.startedAt = Date.now();
+
+  // The cap is wall clock from the first setup, so a reconnect resumes the
+  // original timers instead of restarting the six minutes.
+  const elapsed = Math.max(0, Date.now() - state.startedAt);
+  const warningDelay = Math.max(0, CAP_WARNING_MS - elapsed);
+  const endDelay = Math.max(0, CAP_END_MS - elapsed);
 
   state.capWarningTimer = setTimeout(() => {
     if (state.closed) return;
@@ -301,7 +309,7 @@ function armCallCap(state: CallState, socket: WebSocket): void {
       true,
     );
     emitEvent(state.sessionKey, "call_cap_warning", "5:15 warning delivered");
-  }, CAP_WARNING_MS);
+  }, warningDelay);
   unref(state.capWarningTimer);
 
   state.capEndTimer = setTimeout(() => {
@@ -315,7 +323,7 @@ function armCallCap(state: CallState, socket: WebSocket): void {
     safeSetCallState(state.sessionKey, false, "call_capped");
     sendEnd(socket);
     closeCall(state, socket, 1_000);
-  }, CAP_END_MS);
+  }, endDelay);
   unref(state.capEndTimer);
 }
 
@@ -427,11 +435,27 @@ async function handleSetup(socket: WebSocket, inbound: RelayInbound, urlSession:
   const setup = inbound as Extract<RelayInbound, { type: "setup" }>;
   const sessionKey = resolveSessionKey(setup, urlSession);
 
+  // Read the persisted timer before cleanup touches the row. A reconnect keeps
+  // the original start so the six minute cap is wall clock, not per socket.
+  let existingCallState: ReturnType<typeof getCallState> = null;
+  try {
+    existingCallState = getCallState(sessionKey);
+  } catch {
+    // call state is best effort
+  }
+
+  let startedAtMs = Date.now();
+  if (existingCallState?.active && existingCallState.startedAt) {
+    const parsed = Date.parse(existingCallState.startedAt);
+    if (Number.isFinite(parsed)) startedAtMs = parsed;
+  }
+
   let state = callStates.get(socket);
   if (state) cleanupCall(state);
 
   const session = getOrCreateSession(sessionKey);
-  safeSetCallState(sessionKey, true, "setup", new Date().toISOString());
+  const startedAtIso = new Date(startedAtMs).toISOString();
+  safeSetCallState(sessionKey, true, "setup", startedAtIso);
   state = {
     sessionKey,
     session,
@@ -443,7 +467,7 @@ async function handleSetup(socket: WebSocket, inbound: RelayInbound, urlSession:
     capEndTimer: null,
     silenceStrikes: 0,
     errorCount: 0,
-    startedAt: Date.now(),
+    startedAt: startedAtMs,
     closed: false,
   };
   callStates.set(socket, state);
@@ -625,11 +649,20 @@ async function routeInbound(
   }
 }
 
-export function startRelay(port?: number): WebSocketServer {
+export function startRelay(
+  port?: number,
+  options?: { heartbeatMs?: number },
+): WebSocketServer {
   const listenPort = port ?? relayPort();
+  const heartbeatMs = options?.heartbeatMs ?? HEARTBEAT_MS;
   const server = new WebSocketServer({ port: listenPort });
 
   server.on("connection", (socket, request) => {
+    socketAlive.set(socket, true);
+    socket.on("pong", () => socketAlive.set(socket, true));
+    socket.on("close", () => socketAlive.delete(socket));
+    socket.on("error", () => socketAlive.delete(socket));
+
     let url: URL;
     try {
       url = new URL(request.url ?? "/", "http://localhost");
@@ -675,6 +708,32 @@ export function startRelay(port?: number): WebSocketServer {
 
   server.on("error", (error) => {
     log(`server error: ${error.message}`);
+  });
+
+  // Ping every client, judge or call, and drop sockets that missed a full
+  // heartbeat window. Twilio reconnects promptly once a dead peer is gone.
+  const heartbeat = setInterval(() => {
+    for (const socket of server.clients) {
+      if (socketAlive.get(socket) === false) {
+        try {
+          socket.terminate();
+        } catch {
+          // already gone
+        }
+        continue;
+      }
+      socketAlive.set(socket, false);
+      try {
+        socket.ping();
+      } catch {
+        // socket closed between the check and the ping
+      }
+    }
+  }, heartbeatMs);
+  unref(heartbeat);
+
+  server.on("close", () => {
+    clearInterval(heartbeat);
   });
 
   log(`listening on ws://localhost:${listenPort}`);

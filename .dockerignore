@@ -35,9 +35,16 @@ playwright-report
 *.pem
 
 # design kits and archives (not needed at runtime)
+# The wildcard catches every current and future off-by-one-*-kit folder; the
+# explicit entries keep the intent readable for reviewers.
 *.zip
+off-by-one-*-kit
 off-by-one-brand-kit
+off-by-one-core-pages-kit
+off-by-one-dashboard-kit
 off-by-one-full-landing-kit
+off-by-one-mascot-misdial-kit
+off-by-one-security-access-kit
 off-by-one-hero-handoff
 
 # docs and editor leftovers

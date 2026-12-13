@@ -1,0 +1,11 @@
+{
+  "templateVersion": 1,
+  "project": "off-by-one",
+  "volume": {
+    "name": "obo-data",
+    "sizeMiB": 1024,
+    "mountPath": "/data",
+    "accessMode": "ReadWriteOnce",
+    "description": "SQLite database, WAL files, metrics.jsonl and backups for the single off-by-one instance."
+  }
+}

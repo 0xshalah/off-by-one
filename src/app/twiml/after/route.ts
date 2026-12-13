@@ -164,7 +164,7 @@ async function buildTwiml(request: Request): Promise<Response> {
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<Response>",
     `<Connect action="${xmlEscape(`${base}/twiml/after`)}">`,
-    `<ConversationRelay dtmfDetection="false" hints="${xmlEscape(hints)}" interruptSensitivity="${xmlEscape(
+    `<ConversationRelay applicationReconnect="true" dtmfDetection="false" hints="${xmlEscape(hints)}" interruptSensitivity="${xmlEscape(
       interruptSensitivity,
     )}" speechModel="nova-3-general" transcriptionProvider="Deepgram" ttsProvider="Google" url="${xmlEscape(
       fallbackWsUrl(sessionKey),

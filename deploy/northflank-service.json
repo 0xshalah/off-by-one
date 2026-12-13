@@ -1,0 +1,106 @@
+{
+  "templateVersion": 1,
+  "project": {
+    "name": "off-by-one",
+    "region": "asia-southeast"
+  },
+  "service": {
+    "name": "off-by-one",
+    "type": "deployment",
+    "billingPlan": "nf-compute-50",
+    "instances": 1,
+    "source": {
+      "type": "github",
+      "repository": "https://github.com/0xshalah/off-by-one",
+      "branch": "main"
+    },
+    "build": {
+      "type": "dockerfile",
+      "dockerfilePath": "/Dockerfile",
+      "buildContext": "/"
+    },
+    "ports": [
+      {
+        "name": "http",
+        "protocol": "HTTP",
+        "internalPort": 8080,
+        "public": true,
+        "healthCheck": {
+          "type": "http",
+          "path": "/api/health",
+          "method": "GET",
+          "initialDelaySeconds": 30,
+          "periodSeconds": 15,
+          "timeoutSeconds": 5,
+          "failureThreshold": 3
+        }
+      }
+    ],
+    "volumes": [
+      {
+        "name": "obo-data",
+        "mountPath": "/data",
+        "accessMode": "ReadWriteOnce"
+      }
+    ],
+    "environment": {
+      "variables": [
+        {
+          "name": "NODE_ENV",
+          "value": "production",
+          "secret": false
+        },
+        {
+          "name": "PORT",
+          "value": "3000",
+          "secret": false
+        },
+        {
+          "name": "RELAY_PORT",
+          "value": "8081",
+          "secret": false
+        },
+        {
+          "name": "DATABASE_PATH",
+          "value": "/data/off-by-one.db",
+          "secret": false
+        },
+        {
+          "name": "METRICS_PATH",
+          "value": "/data/metrics.jsonl",
+          "secret": false
+        },
+        {
+          "name": "NEXT_TELEMETRY_DISABLED",
+          "value": "1",
+          "secret": false
+        },
+        {
+          "name": "SIMULATION_MODE",
+          "value": "1",
+          "secret": false
+        },
+        {
+          "name": "PUBLIC_BASE_URL",
+          "value": "https://REPLACE_ME.code.run",
+          "secret": false
+        },
+        {
+          "name": "RELAY_WS_URL",
+          "value": "wss://REPLACE_ME.code.run/ws",
+          "secret": false
+        },
+        {
+          "name": "TWILIO_VALIDATE_SIGNATURE",
+          "value": "1",
+          "secret": false
+        },
+        {
+          "name": "TWILIO_ALLOWED_TO_PREFIXES",
+          "value": "+1,+44,+61,+65,+62",
+          "secret": false
+        }
+      ]
+    }
+  }
+}

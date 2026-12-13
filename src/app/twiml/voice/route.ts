@@ -217,7 +217,7 @@ async function buildTwiml(request: Request): Promise<Response> {
     '<Say voice="Polly.Matthew-Neural">Off by One. AI voice experience. Live transcript enabled; no audio is stored.</Say>',
     `<Play>${xmlEscape(`${base}/audio/ringback-cc0.mp3`)}</Play>`,
     `<Connect action="${xmlEscape(`${base}/twiml/after`)}">`,
-    `<ConversationRelay dtmfDetection="false" hints="${xmlEscape(hints)}" interruptSensitivity="${xmlEscape(
+    `<ConversationRelay applicationReconnect="true" dtmfDetection="false" hints="${xmlEscape(hints)}" interruptSensitivity="${xmlEscape(
       interruptSensitivity,
     )}" speechModel="nova-3-general" transcriptionProvider="Deepgram" ttsProvider="${xmlEscape(
       ttsProvider,

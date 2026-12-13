@@ -1,5 +1,11 @@
 # Off by One - Deployment Runbook
 
+> **Host note:** Northflank is the recommended free demo host (Sandbox
+> allowance, always-on instance, persistent volume, WebSockets,
+> `asia-southeast`). See `docs/DEPLOYMENT_NORTHFLANK.md` for the Northflank
+> runbook. The rest of this document is the Fly.io runbook, which remains a
+> working fallback.
+
 **Status:** written against the D9 architecture (one container, Caddy, one
 SQLite volume). The container image has **not** been built or run in this
 environment; treat the first `fly deploy` as a rehearsal and fix anything the

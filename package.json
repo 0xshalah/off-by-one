@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:reset": "tsx scripts/reset-db.ts"
+    "db:reset": "tsx scripts/reset-db.ts",
+    "preflight": "tsx scripts/preflight-deploy.ts"
   },
   "dependencies": {
     "@twilio/voice-sdk": "2.19.1",
