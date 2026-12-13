@@ -576,6 +576,7 @@ export function JudgeDashboardPage({
       {/* MAIN 3-COLUMN WORKSPACE SHELL */}
       <main
         id="judge-main"
+        tabIndex={-1}
         aria-busy={loading}
         className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 border-x border-[#262C33] lg:grid-cols-12"
       >

@@ -18,6 +18,7 @@ export const DOCS_SECTIONS = [
   { id: "failover", index: "04", label: "Provider failover" },
   { id: "budget", index: "05", label: "Context budget" },
   { id: "privacy", index: "06", label: "Privacy and TTL" },
+  { id: "gaps", index: "07", label: "Known gaps" },
 ] as const satisfies readonly DocsSection[];
 
 export const DOCS_META = {
@@ -84,7 +85,7 @@ export const ROUTE_GROUPS: readonly RouteGroup[] = [
         method: "GET",
         path: "/call",
         description: "Call stage for the browser voice UI.",
-        note: "Accepts mode and chapter query parameters.",
+        note: "Accepts session, key, and mode query parameters; chapter is derived from the session.",
       },
       {
         method: "GET",

@@ -99,6 +99,17 @@ function branchView(
 }
 
 /** Highest confidence first, capped at six records. Ties follow node id. */
+function cleanVerbatim(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length < 2) return trimmed;
+  const first = trimmed.charAt(0);
+  const last = trimmed.charAt(trimmed.length - 1);
+  if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function evidenceFor(nodes: MemoryNode[]): EndingEvidence[] {
   return nodes
     .map((node) => ({ node, confidence: confidenceOf(node) }))
@@ -111,7 +122,7 @@ function evidenceFor(nodes: MemoryNode[]): EndingEvidence[] {
       id: String(node.id),
       kind: node.kind,
       header: `${node.kind}: ${node.summary}`,
-      quote: node.verbatim,
+      quote: cleanVerbatim(node.verbatim),
       meta: `CH. ${node.chapter} | CONFIDENCE ${confidence.toFixed(2)}`,
     }));
 }

@@ -41,7 +41,7 @@ export const CALL_STAGE_COPY = {
     memoriesEmpty: "No memories active in this call yet.",
     pendingSession: "SESSION PENDING",
     preRoll:
-      "PRE-ROLL DISCLOSURE COMPLETE // AI VOICE EXPERIENCE // NO AUDIO RETAINED // 30-DAY TEXT TTL",
+      "AI VOICE EXPERIENCE // LIVE TRANSCRIPT ENABLED // NO AUDIO STORED // 30-DAY TEXT POLICY",
   },
   status: {
     incoming: "INCOMING",
@@ -56,12 +56,24 @@ export const CALL_STAGE_COPY = {
     titleLead: "Mira Halvorsen",
     titleItalic: "is calling.",
     body:
-      "Before the line connects, a 2-second operator pre-roll confirms live transcription and zero audio storage. Speak naturally or interrupt at any time.",
+      "A short operator pre-roll confirms live transcription and zero audio storage. Speak naturally or interrupt at any time.",
     answer: "Answer Call",
     phone: "Call by Phone",
     awaiting: "AWAITING ANSWER",
     note: "NO TRANSCRIPT YET // AWAITING ANSWER",
     transcriptEmpty: "The transcript begins after you answer.",
+  },
+  ready: {
+    eyebrow: "KITCHEN LANDLINE // LINE READY",
+    titleLead: "Call Mira",
+    titleItalic: "Halvorsen.",
+    body:
+      "Start a browser voice call to the kitchen line, or use the text simulation. No account or phone number is needed.",
+    answer: "Call Mira",
+    phone: "Call by Phone",
+    awaiting: "LINE READY",
+    note: "NO TRANSCRIPT YET // LINE READY",
+    transcriptEmpty: "The transcript begins after the line connects.",
   },
   active: {
     eyebrow: "LINE OPEN // LIVE TRANSCRIPT",
@@ -91,11 +103,11 @@ export const CALL_STAGE_COPY = {
     transcriptEmpty: "No transcript turns were recorded in this call.",
   },
   simulation: {
-    eyebrow: "NO VOICE CREDENTIALS // TEXT SIMULATION",
+    eyebrow: "VOICE LEG UNAVAILABLE // TEXT SIMULATION",
     titleLead: "Type to",
     titleItalic: "Mira.",
     body:
-      "The voice leg is not configured. This console drives the same session state machine, one text turn at a time.",
+      "The voice leg is unavailable. This console drives the same session state machine, one text turn at a time.",
     label: "MESSAGE TO MIRA",
     placeholder: "Say something to Mira",
     send: "Send",
@@ -103,7 +115,7 @@ export const CALL_STAGE_COPY = {
     enterHint: "ENTER TO SEND // ONE TURN AT A TIME",
     readyStatus: "READY",
     processing: "PROCESSING TURN",
-    formHint: "Simulation remains available when the voice leg is not.",
+    formHint: "Simulation remains available when the voice leg is unavailable.",
     timer: "SIMULATION TIME",
     transcriptEmpty: "No transcript turns yet.",
     noSimulation: "The text simulation is not available for this session.",
@@ -132,7 +144,7 @@ export const CALL_STAGE_COPY = {
   },
   footer: {
     privacy:
-      "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TTL",
+      "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TEXT POLICY",
     session: "SESSION",
     chapter: "CH",
     trust: "TRUST",

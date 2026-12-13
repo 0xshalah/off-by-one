@@ -163,6 +163,7 @@ export function CallStageView({
   volumes,
   muted,
   callActive,
+  incomingInvite,
   statusMessage,
   error,
   simulationAvailable,
@@ -182,6 +183,21 @@ export function CallStageView({
   const latencyLabel = latencyMs === null ? "NOT MEASURED" : `${latencyMs}ms`;
   const sessionLabel = sessionKey ?? COPY.dossier.pendingSession;
   const sessionTitle = sessionKey ?? "Session key pending";
+  const inviteCopy = incomingInvite ? COPY.incoming : COPY.ready;
+  const stageHeading =
+    mode === "simulation"
+      ? "02 // SESSION CONSOLE"
+      : mode === "ended"
+        ? "02 // FINAL CALL RECORD"
+        : COPY.sections.stage;
+  const transcriptHeading =
+    mode === "simulation"
+      ? "03 // TRANSCRIPT"
+      : mode === "ended"
+        ? "03 // FINAL TRANSCRIPT"
+        : COPY.sections.transcript;
+  const codecLabel =
+    mode === "simulation" || mode === "unavailable" ? "TEXT" : codec;
   const statusLabel =
     mode === "incoming"
       ? COPY.status.incoming
@@ -426,7 +442,7 @@ export function CallStageView({
         >
           <div>
             <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A6B0B9]">
-              {COPY.sections.stage}
+              {stageHeading}
             </p>
 
             {mode === "incoming" ? (
@@ -436,21 +452,21 @@ export function CallStageView({
                     aria-hidden="true"
                     className="inline-block h-2 w-2 bg-[#C85A32] motion-safe:animate-pulse"
                   />
-                  {COPY.incoming.eyebrow}
+                  {inviteCopy.eyebrow}
                 </p>
 
                 <h1
                   id="audio-stage-heading"
                   className="mt-4 font-serif text-4xl font-normal leading-[1.02] tracking-[-0.02em] text-[#EFECE6] sm:text-5xl"
                 >
-                  <span className="block">{COPY.incoming.titleLead}</span>{" "}
+                  <span className="block">{inviteCopy.titleLead}</span>{" "}
                   <span className="block italic text-[#C85A32]">
-                    {COPY.incoming.titleItalic}
+                    {inviteCopy.titleItalic}
                   </span>
                 </h1>
 
                 <p className="mt-4 max-w-[56ch] font-display text-sm leading-[1.7] text-[#A6B0B9]">
-                  {COPY.incoming.body}
+                  {inviteCopy.body}
                 </p>
 
                 <StageImage timerLabel={timerLabel} dimmed />
@@ -466,7 +482,7 @@ export function CallStageView({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    <span>{COPY.incoming.answer}</span>
+                    <span>{inviteCopy.answer}</span>
                   </button>
 
                   <button
@@ -479,12 +495,12 @@ export function CallStageView({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    <span>{COPY.incoming.phone}</span>
+                    <span>{inviteCopy.phone}</span>
                   </button>
                 </div>
 
                 <p className="mt-4 border border-[#262C33] bg-[#161B20] px-3 py-2 font-mono text-[9.5px] uppercase leading-[1.6] tracking-[0.08em] text-[#7C8792]">
-                  {COPY.incoming.note}
+                  {inviteCopy.note}
                 </p>
 
                 {renderStatusNotes()}
@@ -879,7 +895,7 @@ export function CallStageView({
                 id="transcript-feed-heading"
                 className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A6B0B9]"
               >
-                {COPY.sections.transcript}
+                {transcriptHeading}
               </h2>
               <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.08em] text-[#7C8792]">
                 {transcriptTurns.length} {COPY.transcript.countSuffix}
@@ -895,10 +911,16 @@ export function CallStageView({
           </div>
 
           <div className="mt-6 border-t border-[#262C33] pt-4 font-mono text-[9px] uppercase leading-[1.6] tracking-[0.08em] text-[#7C8792]">
-            <p className="min-w-0 break-words">{COPY.transcript.relay}</p>
+            <p className="min-w-0 break-words">
+              {mode === "simulation" || mode === "unavailable"
+                ? "TEXT SIMULATION // SAME STATE MACHINE // NO AUDIO STORED"
+                : mode === "ended"
+                  ? "CALL ENDED // TRANSCRIPT FINAL // NO AUDIO STORED"
+                  : COPY.transcript.relay}
+            </p>
             <p className="mt-2 min-w-0 break-words">
               {COPY.footer.latency}: {latencyLabel} | {COPY.dossier.codec}:{" "}
-              {codec}
+              {codecLabel}
             </p>
           </div>
         </section>

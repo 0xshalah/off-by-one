@@ -246,7 +246,7 @@ function StatePanel({
 }) {
   return (
     <main
-      id="ending-main"
+      id="ending-main" tabIndex={-1}
       className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[#262C33] px-4 py-10 sm:px-6 sm:py-14"
     >
       <section className="w-full max-w-2xl border border-[#262C33] bg-[#13171B] p-5 sm:p-8">
@@ -503,7 +503,7 @@ export function EndingDossierView({
       const progress = Math.max(0, Math.min(100, (view.chapter / 5) * 100));
       return (
         <main
-          id="ending-main"
+          id="ending-main" tabIndex={-1}
           className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[#262C33] px-4 py-10 sm:px-6 sm:py-14"
         >
           <section className="w-full max-w-2xl border border-[#262C33] bg-[#13171B] p-5 sm:p-8">
@@ -603,7 +603,7 @@ export function EndingDossierView({
 
     return (
       <main
-        id="ending-main"
+        id="ending-main" tabIndex={-1}
         className="mx-auto w-full max-w-[1360px] flex-1 border-x border-[#262C33]"
       >
         <div className="border-b border-[#262C33] bg-[#13171B]">

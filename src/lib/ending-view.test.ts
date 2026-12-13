@@ -224,7 +224,7 @@ describe("buildEndingView evidence", () => {
       id: "4",
       kind: "object",
       header: "object: Tide chart",
-      quote: '"Quote 4"',
+      quote: "Quote 4",
       meta: "CH. 5 | CONFIDENCE 0.99",
     });
   });
@@ -234,6 +234,22 @@ describe("buildEndingView evidence", () => {
       nodes: [makeNode(9, { chapter: 2, confidence: 0.8 })],
     });
     expect(view.evidence[0].meta).toBe("CH. 2 | CONFIDENCE 0.80");
+  });
+
+  it("strips only a matching pair of surrounding straight quotes from verbatim", () => {
+    const paired = viewOf({
+      nodes: [makeNode(1, { verbatim: "\"I'm Alex.\"" })],
+    });
+    const unquoted = viewOf({
+      nodes: [makeNode(2, { verbatim: "I am Alex." })],
+    });
+    const halfQuoted = viewOf({
+      nodes: [makeNode(3, { verbatim: "\"half quote" })],
+    });
+
+    expect(paired.evidence[0].quote).toBe("I'm Alex.");
+    expect(unquoted.evidence[0].quote).toBe("I am Alex.");
+    expect(halfQuoted.evidence[0].quote).toBe("\"half quote");
   });
 
   it("returns no evidence when no nodes exist", () => {

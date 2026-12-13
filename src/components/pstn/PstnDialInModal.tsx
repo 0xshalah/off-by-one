@@ -35,7 +35,7 @@ const FOCUSABLE_SELECTOR =
 
 const STATUS_LABEL: Record<LineStatus, string> = {
   loading: "CHECKING PSTN LINE",
-  provisioned: "PSTN LINE PROVISIONED",
+  provisioned: "PSTN NUMBER CONFIGURED",
   unprovisioned: "PSTN LINE NOT PROVISIONED YET",
   error: "PSTN LINE STATUS UNAVAILABLE",
 };
@@ -51,7 +51,7 @@ const PROTOCOLS = [
   },
   {
     title: "ZERO AUDIO RETENTION",
-    body: "Voice streams through Twilio Conversation Relay. No audio recording is written to disk, and transcript text is purged on a 30-day TTL.",
+    body: "Voice streams through Twilio Conversation Relay. No audio recording is written to disk, and transcript text follows a 30-day policy with a manual purge.",
   },
 ] as const;
 
@@ -322,7 +322,7 @@ export function PstnDialInModal({
 
   const isolationCopy = provisioned
     ? "Inbound PSTN calls are isolated by the caller E.164 caller ID, so concurrent callers never share a session. No keypad entry is used, and DTMF detection is off."
-    : "When a line is provisioned, inbound PSTN calls are isolated by E.164 caller ID with zero keypad entry. DTMF detection stays off.";
+    : "When a number is configured, inbound PSTN calls are isolated by E.164 caller ID with zero keypad entry. DTMF detection stays off.";
 
   return createPortal(
     <div
@@ -464,7 +464,7 @@ export function PstnDialInModal({
               </>
             ) : line.status === "provisioned" ? (
               <p className="mt-4 border border-obo-hairline bg-obo-surface-4 p-4 font-mono text-xs leading-[1.6] text-obo-slate-light">
-                The PSTN line is provisioned. Retrieving its E.164 number.
+                The PSTN number is configured. Retrieving its E.164 value.
               </p>
             ) : line.status === "unprovisioned" ? (
               <div className="mt-4 border border-obo-hairline bg-obo-surface-4 p-4">
@@ -499,7 +499,7 @@ export function PstnDialInModal({
 
             <div className="mt-auto pt-5 font-mono text-[10px] uppercase leading-[1.5] tracking-[0.1em] text-obo-slate-muted">
               {provisioned
-                ? "LINE PROVISIONED / PUBLIC NUMBER AVAILABLE"
+                ? "NUMBER CONFIGURED / PUBLIC VALUE"
                 : "NO FALLBACK NUMBER / NO SIMULATED GATEWAY STATUS"}
             </div>
           </div>
@@ -598,7 +598,7 @@ export function PstnDialInModal({
 
           <p className="min-w-0 break-words font-mono text-[9.5px] uppercase leading-[1.6] tracking-[0.08em] text-obo-slate-muted sm:text-right">
             AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED |
-            30-DAY TEXT TTL
+            30-DAY TEXT POLICY
           </p>
         </div>
 

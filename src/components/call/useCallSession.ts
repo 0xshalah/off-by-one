@@ -272,6 +272,7 @@ export function useCallSession(options?: {
   const [volumes, setVolumes] = useState<CallStageVolumes | null>(null);
   const [muted, setMuted] = useState(false);
   const [callActive, setCallActive] = useState(false);
+  const [incomingInvite, setIncomingInvite] = useState(false);
   const [statusMessage, setStatusMessage] = useState("Opening the line.");
   const [error, setError] = useState<string | null>(null);
   const [simulationAvailable, setSimulationAvailable] = useState(false);
@@ -362,6 +363,7 @@ export function useCallSession(options?: {
       if (!mountedRef.current) return;
 
       setCallActive(false);
+      setIncomingInvite(false);
       setVolumes(null);
       mutedRef.current = false;
       setMuted(false);
@@ -383,6 +385,7 @@ export function useCallSession(options?: {
       mutedRef.current = isMuted;
       setMuted(isMuted);
       setCallActive(true);
+      setIncomingInvite(false);
       setMode("active");
       const callCodec = call.codec;
       if (callCodec.length > 0) {
@@ -501,12 +504,13 @@ export function useCallSession(options?: {
           setMode((current) =>
             current === "active" || current === "ended" ? current : "incoming",
           );
-          setStatusMessage("Voice leg registered. Waiting for Mira to call.");
+          setStatusMessage("Voice leg registered. Call Mira or use text simulation.");
         });
         device.on("incoming", (call: Call) => {
           if (isCancelled()) return;
           incomingCallRef.current = call;
           attachCall(call);
+          setIncomingInvite(true);
           setMode("incoming");
           setStatusMessage("Incoming call from Mira. Pick up to answer.");
         });
@@ -637,10 +641,17 @@ export function useCallSession(options?: {
   useEffect(() => {
     const tick = (): void => {
       const now = Date.now();
+      const updatedMs = callStateUpdatedAt
+        ? Date.parse(callStateUpdatedAt)
+        : Number.NaN;
+      const fresh =
+        callStateActive &&
+        Number.isFinite(updatedMs) &&
+        now - updatedMs < 60_000;
 
-      if (callStateActive || callActive) {
+      if (fresh || callActive) {
         const serverStart =
-          callStateActive && callStateStartedAt
+          fresh && callStateStartedAt
             ? Date.parse(callStateStartedAt)
             : Number.NaN;
         const start = Number.isFinite(serverStart)
@@ -679,8 +690,8 @@ export function useCallSession(options?: {
   const endingReached =
     live !== null &&
     live.session.chapter === 5 &&
-    (live.session.flags.endingDelivered === true ||
-      live.session.endingBranch !== null);
+    live.session.flags.endingDelivered === true &&
+    live.session.endingBranch !== null;
 
   useEffect(() => {
     if (!live || callActive || !endingReached) return;
@@ -787,6 +798,7 @@ export function useCallSession(options?: {
 
     const incoming = incomingCallRef.current;
     if (incoming) {
+      setIncomingInvite(false);
       setStatusMessage("Declining the incoming call.");
       try {
         incoming.reject();
@@ -803,6 +815,7 @@ export function useCallSession(options?: {
 
     const call = activeCallRef.current;
     if (call) {
+      setIncomingInvite(false);
       setStatusMessage("Hanging up.");
       try {
         call.disconnect();
@@ -968,6 +981,7 @@ export function useCallSession(options?: {
     volumes,
     muted,
     callActive,
+    incomingInvite,
     statusMessage,
     error,
     simulationAvailable,

@@ -48,6 +48,7 @@ export interface CallStageViewProps {
   chapterTitle: string;
   trust: number;
   callTimer: string;
+  incomingInvite: boolean;
   latencyMs: number | null;
   codec: string;
   memories: CallStageMemory[];

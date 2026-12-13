@@ -34,7 +34,10 @@ export function CallPageClient({
       <PstnDialInModal
         open={pstnOpen}
         onClose={() => setPstnOpen(false)}
-        onSwitchToBrowser={() => router.push("/call")}
+        onSwitchToBrowser={() => {
+          setPstnOpen(false);
+          router.push("/call");
+        }}
       />
     </>
   );
