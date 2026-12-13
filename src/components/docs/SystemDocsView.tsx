@@ -725,7 +725,7 @@ export function SystemDocsView() {
             <SectionHeader
               id="privacy"
               index="06"
-              title="Privacy and TTL"
+              title="Privacy and retention"
               aside="No caller audio / 30-day text policy"
             />
             <div className="p-4 sm:p-5">

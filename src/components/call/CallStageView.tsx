@@ -151,6 +151,7 @@ function SignalMeter({
 
 export function CallStageView({
   mode,
+  transport,
   sessionKey,
   chapter,
   chapterTitle,
@@ -164,6 +165,7 @@ export function CallStageView({
   muted,
   callActive,
   incomingInvite,
+  endingDelivered,
   statusMessage,
   error,
   simulationAvailable,
@@ -174,6 +176,7 @@ export function CallStageView({
   onToggleMute,
   onSimulationTextChange,
   onSimulationSubmit,
+  onUseSimulation,
   onOpenEnding,
   onOpenPstn,
   onRefresh,
@@ -184,20 +187,32 @@ export function CallStageView({
   const sessionLabel = sessionKey ?? COPY.dossier.pendingSession;
   const sessionTitle = sessionKey ?? "Session key pending";
   const inviteCopy = incomingInvite ? COPY.incoming : COPY.ready;
+  const endedCopy =
+    transport === "simulation" ? COPY.simulationEnded : COPY.ended;
   const stageHeading =
     mode === "simulation"
       ? "02 // SESSION CONSOLE"
       : mode === "ended"
-        ? "02 // FINAL CALL RECORD"
-        : COPY.sections.stage;
+        ? transport === "simulation"
+          ? "02 // SIMULATION CLOSED"
+          : "02 // FINAL CALL RECORD"
+        : mode === "incoming" && !incomingInvite
+          ? "02 // LINE READY"
+          : mode === "unavailable"
+            ? "02 // LINE UNAVAILABLE"
+            : COPY.sections.stage;
   const transcriptHeading =
     mode === "simulation"
       ? "03 // TRANSCRIPT"
       : mode === "ended"
         ? "03 // FINAL TRANSCRIPT"
-        : COPY.sections.transcript;
+        : mode === "incoming" && !incomingInvite
+          ? "03 // TRANSCRIPT"
+          : mode === "unavailable"
+            ? "03 // TRANSCRIPT"
+            : COPY.sections.transcript;
   const codecLabel =
-    mode === "simulation" || mode === "unavailable" ? "TEXT" : codec;
+    transport === "voice" && mode !== "incoming" ? codec : "TEXT";
   const statusLabel =
     mode === "incoming"
       ? incomingInvite
@@ -218,7 +233,7 @@ export function CallStageView({
     mode === "incoming"
       ? inviteCopy.transcriptEmpty
       : mode === "ended"
-        ? COPY.ended.transcriptEmpty
+        ? endedCopy.transcriptEmpty
         : mode === "unavailable"
           ? COPY.unavailable.transcriptEmpty
           : mode === "active"
@@ -233,9 +248,11 @@ export function CallStageView({
       : mode === "simulation"
         ? `${COPY.simulation.timer}: ${callTimer}`
         : mode === "ended"
-          ? `${COPY.ended.timer}: ${callTimer}`
+          ? transport === "simulation"
+            ? `${COPY.simulation.timer}: ${callTimer}`
+            : `${COPY.ended.timer}: ${callTimer}`
           : mode === "incoming"
-            ? COPY.incoming.awaiting
+            ? inviteCopy.awaiting
             : COPY.unavailable.timer;
 
   const handleSimulationSubmit = (
@@ -499,6 +516,16 @@ export function CallStageView({
                     />
                     <span>{inviteCopy.phone}</span>
                   </button>
+
+                  {!incomingInvite ? (
+                    <button
+                      type="button"
+                      onClick={onUseSimulation}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#2E363E] px-5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#A6B0B9] transition-colors hover:border-[#C85A32] hover:text-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+                    >
+                      <span>{COPY.ready.simulation}</span>
+                    </button>
+                  ) : null}
                 </div>
 
                 <p className="mt-4 border border-[#262C33] bg-[#161B20] px-3 py-2 font-mono text-[9.5px] uppercase leading-[1.6] tracking-[0.08em] text-[#7C8792]">
@@ -538,21 +565,21 @@ export function CallStageView({
             {mode === "ended" ? (
               <div className="mt-5 border border-[#262C33] bg-[#13171B] p-5 sm:p-7">
                 <p className="inline-flex items-center gap-2 border-l-2 border-[#C85A32] pl-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[#E8845E]">
-                  {COPY.ended.eyebrow}
+                  {endedCopy.eyebrow}
                 </p>
 
                 <h1
                   id="audio-stage-heading"
                   className="mt-4 font-serif text-4xl font-normal leading-[1.02] tracking-[-0.02em] text-[#EFECE6] sm:text-5xl"
                 >
-                  <span className="block">{COPY.ended.titleLead}</span>{" "}
+                  <span className="block">{endedCopy.titleLead}</span>{" "}
                   <span className="block italic text-[#C85A32]">
-                    {COPY.ended.titleItalic}
+                    {endedCopy.titleItalic}
                   </span>
                 </h1>
 
                 <p className="mt-4 max-w-[56ch] font-display text-sm leading-[1.7] text-[#A6B0B9]">
-                  {COPY.ended.body}
+                  {endedCopy.body}
                 </p>
 
                 <StageImage timerLabel={timerLabel} dimmed />
@@ -574,8 +601,8 @@ export function CallStageView({
                   </div>
                   <div className={ROW_CLASS}>
                     <dt className={TERM_CLASS}>{COPY.dossier.codec}</dt>
-                    <dd className={VALUE_CLASS} title={codec}>
-                      {codec}
+                    <dd className={VALUE_CLASS} title={codecLabel}>
+                      {codecLabel}
                     </dd>
                   </div>
                 </dl>
@@ -586,7 +613,7 @@ export function CallStageView({
                     onClick={onOpenEnding}
                     className="inline-flex min-h-[48px] items-center justify-center gap-2.5 border border-[#C85A32] bg-[#B24822] px-5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#FFFFFF] transition-colors hover:border-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EFECE6]"
                   >
-                    <span>{COPY.ended.openEnding}</span>
+                    <span>{endedCopy.openEnding}</span>
                     <ArrowRight
                       className="h-3.5 w-3.5"
                       strokeWidth={1.75}
@@ -594,18 +621,20 @@ export function CallStageView({
                     />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onAnswer}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#36404A] bg-[#161B20] px-5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
-                  >
-                    <PhoneCall
-                      className="h-3.5 w-3.5 text-[#A6B0B9]"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <span>{COPY.ended.callAgain}</span>
-                  </button>
+                  {!endingDelivered ? (
+                    <button
+                      type="button"
+                      onClick={onAnswer}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#36404A] bg-[#161B20] px-5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+                    >
+                      <PhoneCall
+                        className="h-3.5 w-3.5 text-[#A6B0B9]"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <span>{endedCopy.callAgain}</span>
+                    </button>
+                  ) : null}
                 </div>
 
                 {renderStatusNotes()}
@@ -830,8 +859,8 @@ export function CallStageView({
               </div>
               <div className={ROW_CLASS}>
                 <dt className={TERM_CLASS}>{COPY.dossier.codec}</dt>
-                <dd className={VALUE_CLASS} title={codec}>
-                  {codec}
+                <dd className={VALUE_CLASS} title={codecLabel}>
+                  {codecLabel}
                 </dd>
               </div>
             </dl>
@@ -918,7 +947,11 @@ export function CallStageView({
                 ? "TEXT SIMULATION // SAME STATE MACHINE // NO AUDIO STORED"
                 : mode === "ended"
                   ? "CALL ENDED // TRANSCRIPT FINAL // NO AUDIO STORED"
-                  : COPY.transcript.relay}
+                  : mode === "incoming"
+                    ? incomingInvite
+                      ? "INCOMING CALL // ANSWER TO BEGIN // NO AUDIO STORED"
+                      : "LINE READY // CALL MIRA OR USE TEXT // NO AUDIO STORED"
+                    : COPY.transcript.relay}
             </p>
             <p className="mt-2 min-w-0 break-words">
               {COPY.footer.latency}: {latencyLabel} | {COPY.dossier.codec}:{" "}

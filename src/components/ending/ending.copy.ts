@@ -114,7 +114,7 @@ export const ENDING_COPY = {
     of: "/",
   },
   footer: {
-    disclosure: "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED",
+    disclosure: "AI VOICE EXPERIENCE | TEXT TRANSCRIPT ONLY | NO AUDIO STORED",
   },
   errors: {
     malformed: "Malformed case record.",

@@ -93,6 +93,14 @@ function parseLivePayload(value: unknown): LivePayload | null {
   if (typeof session.chapter !== "number") return null;
   if (typeof session.trust !== "number") return null;
   if (!isRecord(session.flags)) return null;
+  if (typeof session.flags.endingDelivered !== "boolean") return null;
+  if (typeof session.flags.factCount !== "number") return null;
+  if (
+    session.endingBranch !== null &&
+    typeof session.endingBranch !== "string"
+  ) {
+    return null;
+  }
   if (!Array.isArray(value.nodes)) return null;
   if (!Array.isArray(value.turns)) return null;
   if (!Array.isArray(value.events)) return null;
@@ -563,7 +571,7 @@ export function useCallSession(options?: {
         setMode((current) =>
           current === "active" || current === "ended" ? current : "incoming",
         );
-        setStatusMessage("Voice leg registered. Waiting for Mira to call.");
+        setStatusMessage("Voice leg registered. Call Mira or use text simulation.");
       } catch (cause) {
         if (device) {
           try {
@@ -689,6 +697,7 @@ export function useCallSession(options?: {
 
   const endingReached =
     live !== null &&
+    !incomingInvite &&
     live.session.chapter === 5 &&
     live.session.flags.endingDelivered === true &&
     live.session.endingBranch !== null;
@@ -874,8 +883,7 @@ export function useCallSession(options?: {
     }
   }, []);
 
-  const onSimulationTextChange = useCallback((value: string): void => {
-    simulationTextRef.current = value;
+  const onSimulationTextChange = useCallback((value: string): void => {    simulationTextRef.current = value;
     setSimulationText(value);
   }, []);
 
@@ -930,6 +938,13 @@ export function useCallSession(options?: {
     })();
   }, [refresh]);
 
+  const onUseSimulation = useCallback((): void => {
+    applyTransport("simulation");
+    setMode("simulation");
+    setStatusMessage("Simulation line active. Type to Mira.");
+    focusSimulationInput();
+  }, [applyTransport]);
+
   const onOpenEnding = useCallback((): void => {
     if (typeof window === "undefined") return;
     const key = sessionKeyRef.current;
@@ -982,6 +997,7 @@ export function useCallSession(options?: {
     muted,
     callActive,
     incomingInvite,
+    endingDelivered: live?.session.flags.endingDelivered === true,
     statusMessage,
     error,
     simulationAvailable,
@@ -992,6 +1008,7 @@ export function useCallSession(options?: {
     onToggleMute,
     onSimulationTextChange,
     onSimulationSubmit,
+    onUseSimulation,
     onOpenEnding,
     onOpenPstn,
     onRefresh,

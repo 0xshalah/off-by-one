@@ -41,7 +41,7 @@ export const CALL_STAGE_COPY = {
     memoriesEmpty: "No memories active in this call yet.",
     pendingSession: "SESSION PENDING",
     preRoll:
-      "AI VOICE EXPERIENCE // LIVE TRANSCRIPT ENABLED // NO AUDIO STORED // 30-DAY TEXT POLICY",
+      "AI VOICE EXPERIENCE // TRANSCRIPT ENABLED // NO AUDIO STORED // 30-DAY TEXT POLICY",
   },
   status: {
     incoming: "INCOMING",
@@ -72,6 +72,7 @@ export const CALL_STAGE_COPY = {
       "Start a browser voice call to the kitchen line, or use the text simulation. No account or phone number is needed.",
     answer: "Call Mira",
     phone: "Call by Phone",
+    simulation: "Use text simulation",
     awaiting: "LINE READY",
     note: "NO TRANSCRIPT YET // LINE READY",
     transcriptEmpty: "The transcript begins after the line connects.",
@@ -102,6 +103,17 @@ export const CALL_STAGE_COPY = {
     callAgain: "Call Again",
     timer: "FINAL CALL TIME",
     transcriptEmpty: "No transcript turns were recorded in this call.",
+  },
+  simulationEnded: {
+    eyebrow: "SIMULATION CLOSED // FINAL TRANSCRIPT",
+    titleLead: "The simulation is",
+    titleItalic: "closed.",
+    body:
+      "The text session is closed. The transcript and memories on this page are final. No voice call took place.",
+    openEnding: "View Ending Dossier",
+    callAgain: "Start a new simulation",
+    timer: "SIMULATION TIME",
+    transcriptEmpty: "No transcript turns were recorded in this simulation.",
   },
   simulation: {
     eyebrow: "VOICE LEG UNAVAILABLE // TEXT SIMULATION",
@@ -145,7 +157,7 @@ export const CALL_STAGE_COPY = {
   },
   footer: {
     privacy:
-      "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TEXT POLICY",
+      "AI VOICE EXPERIENCE | TEXT TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TEXT POLICY",
     session: "SESSION",
     chapter: "CH",
     trust: "TRUST",

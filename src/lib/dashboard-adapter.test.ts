@@ -289,7 +289,7 @@ describe("buildJudgeDashboardState chapters and header", () => {
 
   it("writes the fixed dashboard footer", () => {
     expect(build().footer).toEqual({
-      left: "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TTL | STRICT ISOLATION: SESSION_UUID",
+      left: "AI VOICE EXPERIENCE | TEXT TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TEXT POLICY | STRICT ISOLATION: SESSION_UUID",
       right: "TRACK 2: THE VOICE-FIRST NPC | TWILIO VOICE AI HACKATHON",
     });
   });

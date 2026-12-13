@@ -43,6 +43,7 @@ export interface CallStageVolumes {
 export interface CallStageViewProps {
   /** Transport state drives the primary surface. */
   mode: CallStageMode;
+  transport: "boot" | "voice" | "simulation" | "unavailable";
   sessionKey: string | null;
   chapter: number;
   chapterTitle: string;
@@ -56,6 +57,7 @@ export interface CallStageViewProps {
   volumes: CallStageVolumes | null;
   muted: boolean;
   callActive: boolean;
+  endingDelivered: boolean;
   statusMessage: string | null;
   error: string | null;
 
@@ -69,6 +71,7 @@ export interface CallStageViewProps {
   onToggleMute: () => void;
   onSimulationTextChange: (value: string) => void;
   onSimulationSubmit: () => void;
+  onUseSimulation: () => void;
   onOpenEnding: () => void;
   onOpenPstn: () => void;
   onRefresh: () => void;

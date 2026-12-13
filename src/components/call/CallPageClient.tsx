@@ -19,6 +19,16 @@ export function CallPageClient({
   const router = useRouter();
   const [pstnOpen, setPstnOpen] = useState(initialPstnOpen);
 
+  const closePstn = () => {
+    setPstnOpen(false);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("mode") === "pstn") {
+      url.searchParams.delete("mode");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    }
+  };
+
   useEffect(() => {
     const openPstn = () => setPstnOpen(true);
     window.addEventListener("obo:open-pstn", openPstn);
@@ -33,9 +43,9 @@ export function CallPageClient({
       />
       <PstnDialInModal
         open={pstnOpen}
-        onClose={() => setPstnOpen(false)}
+        onClose={closePstn}
         onSwitchToBrowser={() => {
-          setPstnOpen(false);
+          closePstn();
           router.push("/call");
         }}
       />

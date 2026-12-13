@@ -196,7 +196,7 @@ export const ROUTE_GROUPS: readonly RouteGroup[] = [
         method: "GET",
         path: "/api/twilio/pstn",
         description:
-          "Reports whether the PSTN line is provisioned, with its E.164 number and display form when it is.",
+          "Reports whether a PSTN number is configured, with its E.164 value and display form when it is.",
         note: "Never returns account credentials or JUDGE_PIN.",
       },
       {
@@ -530,7 +530,7 @@ export const KNOWN_GAPS = [
     status: "OPEN",
   },
   {
-    title: "The PSTN number is not provisioned until configured",
+    title: "The PSTN line is not live until a number is configured and verified",
     body: "A PSTN leg needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_API_KEY, TWILIO_API_SECRET, TWILIO_TWIML_APP_SID, and TWILIO_PHONE_NUMBER. Until they exist, the callback route returns 501 before it reserves a call.",
     status: "OPEN",
   },

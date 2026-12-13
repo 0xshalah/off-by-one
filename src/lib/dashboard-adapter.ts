@@ -54,7 +54,7 @@ const TRANSCRIPT_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const FOOTER_LEFT =
-  "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TTL | STRICT ISOLATION: SESSION_UUID";
+  "AI VOICE EXPERIENCE | TEXT TRANSCRIPT ONLY | NO AUDIO STORED | 30-DAY TEXT POLICY | STRICT ISOLATION: SESSION_UUID";
 const FOOTER_RIGHT =
   "TRACK 2: THE VOICE-FIRST NPC | TWILIO VOICE AI HACKATHON";
 
@@ -240,7 +240,10 @@ function buildTokenBudget(payload: JudgeSessionPayload): {
   };
 }
 
-function buildLatency(payload: JudgeSessionPayload): LatencyTelemetry {
+function buildLatency(
+  payload: JudgeSessionPayload,
+  runtime: DashboardRuntimeInfo,
+): LatencyTelemetry {
   const ttftSamples: number[] = [];
   const ttsSamples: number[] = [];
   const totals: number[] = [];
@@ -274,7 +277,7 @@ function buildLatency(payload: JudgeSessionPayload): LatencyTelemetry {
     llmTtftMs: average(ttftSamples),
     ttsFirstByteMs: average(ttsSamples),
     relayJitterMs: null,
-    streamCodec: "PCMU",
+    streamCodec: runtime.simulated ? "TEXT" : "PCMU",
     histogram,
   };
 }
@@ -400,7 +403,7 @@ export function buildJudgeDashboardState(
     transcript: buildTranscript(payload),
     memoryNodes: buildMemoryNodes(payload),
     gates: buildGates(payload),
-    latency: buildLatency(payload),
+    latency: buildLatency(payload, runtime),
     projectedBranches: buildProjectedBranches(payload),
     relayStatus: buildRelayStatus(payload, runtime),
     footer: {

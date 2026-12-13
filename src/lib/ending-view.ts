@@ -104,7 +104,12 @@ function cleanVerbatim(value: string): string {
   if (trimmed.length < 2) return trimmed;
   const first = trimmed.charAt(0);
   const last = trimmed.charAt(trimmed.length - 1);
-  if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+  if (
+    (first === '"' && last === '"') ||
+    (first === "'" && last === "'") ||
+    (first === "\u201c" && last === "\u201d") ||
+    (first === "\u2018" && last === "\u2019")
+  ) {
     return trimmed.slice(1, -1).trim();
   }
   return trimmed;

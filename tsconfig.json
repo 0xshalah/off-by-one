@@ -29,7 +29,6 @@
     "off-by-one-brand-kit",
     "off-by-one-full-landing-kit",
     "off-by-one-hero-handoff",
-    "off-by-one-dashboard-kit",
-    "off-by-one-core-pages-kit"
+    "off-by-one-*-kit"
   ]
 }

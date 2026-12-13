@@ -392,7 +392,7 @@ export function PstnDialInModal({
             className="mt-3 max-w-[640px] font-display text-sm leading-[1.6] text-obo-slate-light"
           >
             {provisioned
-              ? "Connect to Mira Halvorsen from any phone. No app, no signup, no DTMF menus, and no login required."
+              ? "A PSTN number is configured for this deployment. Live line verification is still pending. No app, no signup, no DTMF menus, and no login required."
               : "PSTN dial-in needs a provisioned inbound number for this deployment. Browser calling is available now and needs no phone line."}
           </p>
         </div>
@@ -533,7 +533,7 @@ export function PstnDialInModal({
                     : "Provision an inbound number for this deployment, then dial it from any phone."}
                 </li>
                 <li>2. Listen to the short operator pre-roll.</li>
-                <li>3. Wait for the ringback; Mira answers in character.</li>
+                <li>3. Wait for the ringback; once the line is live, Mira answers in character.</li>
                 <li>
                   4. Your E.164 caller ID keeps concurrent calls isolated without
                   any keypad entry.
@@ -597,14 +597,18 @@ export function PstnDialInModal({
           </button>
 
           <p className="min-w-0 break-words font-mono text-[9.5px] uppercase leading-[1.6] tracking-[0.08em] text-obo-slate-muted sm:text-right">
-            AI VOICE EXPERIENCE | LIVE TRANSCRIPT ONLY | NO AUDIO STORED |
+            AI VOICE EXPERIENCE | TEXT TRANSCRIPT ONLY | NO AUDIO STORED |
             30-DAY TEXT POLICY
           </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-obo-hairline bg-obo-surface-1 px-4 py-2.5 font-mono text-[9px] uppercase leading-[1.6] tracking-[0.08em] text-obo-slate-muted sm:px-6">
           <span className="break-words">
-            GATEWAY: PCMU G.711 / TWILIO CONVERSATION RELAY
+            {provisioned
+              ? "GATEWAY: PCMU G.711 / TWILIO CONVERSATION RELAY"
+              : unprovisioned
+                ? "NO GATEWAY CONNECTED / NO LIVE LINE"
+                : "GATEWAY STATUS PENDING"}
           </span>
           <span className="break-words">SHORT OPERATOR PRE-ROLL / NO LOGIN</span>
         </div>
