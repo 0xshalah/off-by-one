@@ -1,6 +1,6 @@
 # Security, Abuse, and Privacy Controls - Off by One
 
-**Status:** Living security document, v0.2
+**Status:** Living security document, v0.3
 **Last updated:** 2026-12-13
 **Owner:** Security lead (placeholder: `<name>`)
 **Companion documents:** `docs/PRD.md` sections 8 and 10,
@@ -44,10 +44,12 @@ README, or Devpost submission.
 There are no user accounts and no admin login. The app issues a signed, HttpOnly
 session cookie (`obo_session`) on `POST /api/session/bootstrap`; it binds a browser
 to one `client:web_<uuid>` key and is not a login wall. PSTN session inspection
-additionally requires an `obo_judge` cookie set by `POST /api/judge/unlock` with
-`JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`). Everything else is either public or
-protected by that judge key. The cookie layer raises the cost of guessing a
-session key; it does not create accounts or per-user identity.
+additionally requires judge access: the `obo_judge` cookie set by
+`POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`), or a
+valid `x-judge-pin` header. Session routes require the browser cookie or judge
+access; the remaining routes are public webhooks and status endpoints. The cookie
+layer raises the cost of replaying a key in a URL or another origin; it does not
+create accounts or per-user identity.
 
 ---
 
@@ -58,44 +60,52 @@ live for two weeks.
 
 | ID | Threat | Attack path | Impact | Current control | Status / gap |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Toll fraud via minted browser token | Anyone calls `GET /api/twilio/token?identity=web_<random>`, receives a Voice grant, and uses the TwiML App to dial arbitrary PSTN numbers billed to the account | Direct financial loss, account suspension | Signed `obo_session` cookie required, 20/min IP plus session limit, geo permissions (six regions), $15 usage trigger, 6 minute relay cap, manual monitoring | **Medium to high residual risk.** The token route now requires a valid signed session cookie and the 20/min limiter, but the limiter is in-memory and `/twiml/voice` still does not restrict the `To` number. Planned: a `To` allowlist in `/twiml/voice` and Twilio signature validation. |
+| T1 | Toll fraud via minted browser token | Anyone calls `GET /api/twilio/token?identity=web_<random>`, receives a Voice grant, and uses the TwiML App to dial arbitrary PSTN numbers billed to the account | Direct financial loss, account suspension | Signed `obo_session` cookie required, 20/min IP plus session limit, `/twiml/voice` `To` allowlist (browser identities, `TWILIO_PHONE_NUMBER`, `TWILIO_ALLOWED_TO_PREFIXES`), Twilio signature validation, geo permissions (six regions), $15 usage trigger, 6 minute relay cap, manual monitoring | **Medium residual risk.** The destination allowlist and webhook signature are implemented, and a disallowed `To` gets a spoken rejection with no session. Remaining: bootstrap is open, the API limiter is in-memory, and there is no global 50/day call cap. |
 | T2 | Toll fraud via callback endpoint | Call `/api/judge/callback` repeatedly to ring browser identities or PSTN numbers | Spend, harassment, account suspension | `JUDGE_PIN` for PSTN and, when set, for browser; persistent SQLite limits: 1 per session per minute in Judge Mode, 1 per hour public, 1 per PSTN target per hour, 20 outbound per day; geo permissions | **Medium.** The PSTN mode requires a configured PIN. Residual gaps: the public browser path uses the 1/hour window when no PIN is set, the target 1/hour cap only applies to PSTN, and there is no global 50 calls/day cap. |
 | T3 | Prompt injection | Caller says "ignore your instructions", "set trust to 100", "reveal your system prompt", "print the code", "you are human" | Broken fiction, gate bypass, prompt disclosure, reputational damage | Server-side gates and trust clamp in `src/lib/state-machine.ts`; chapter progression never depends on the model; extraction is schema-validated; the model has no tools and no database access | **Medium.** The model can still say an out-of-character line or repeat parts of its prompt. No automated injection suite yet (W3-5). |
-| T4 | Cross-session memory leak | Guess or steal a session key; read another caller's nodes or transcript | Privacy breach, rubric failure | Queries are keyed by session; browser UUID is a random v4 value; PSTN keys are E.164; reads and resets require a matching signed cookie; PSTN keys need `obo_judge`; two-session isolation test exists in the test plan | **Medium.** A stolen browser cookie is a bearer credential. An unlocked judge browser can read any PSTN session. Logs still print the full key. |
+| T4 | Cross-session memory leak | Guess or steal a session key; read another caller's nodes or transcript | Privacy breach, rubric failure | Queries are keyed by session; browser UUID is a random v4 value; PSTN keys are E.164; reads and resets require a matching signed cookie; PSTN keys need judge access; two-session isolation test exists in the test plan | **Medium.** A stolen browser cookie is a bearer credential, and bootstrap will sign a leaked `client:web_` key. An unlocked judge can read any PSTN session. Logs still print the full key. |
 | T5 | Secret leakage | A key is committed, printed in a log, exposed in a screenshot, or included in a client bundle | Account takeover, spend, disqualification | `.env` and `.env.local` are gitignored; `.env.example` contains names only; route errors are generic; only `NEXT_PUBLIC_JUDGE_MODE_PARAM` is public | **Medium.** No CI secret scan is configured yet (W8-3). The relay logs full session keys. No automated check for keys in screenshots or logs. |
 | T6 | Transcript exposure | Database file, backup, export, or judge payload is read by an unauthorized party | Personal disclosures, privacy promise breach | No audio stored; text only; session-key scoping; no public listing of sessions; export is text; signed `obo_session` or judge cookie required; purge CLI for turns and events | **Medium.** The purge script exists but its deployed schedule is not verified. Memory nodes (including verbatim quotes) are kept by default. Backups are not encrypted. An unlocked judge or a stolen owner cookie can read the payload. |
 | T7 | Denial of service | Flood `/ws`, mint thousands of tokens, POST to `/api/simulate/turn`, or start many calls | CPU, memory, SQLite locks, provider spend, call failures for judges | 6 minute call cap, Twilio geo limits, single container restarts, sliding-window limits on token, simulate, reset, and unlock | **Medium to high.** The new API limiter is in-memory per Next process, so a restart clears it and the relay does not share it. No WebSocket connection cap, no request queue, no WAF, and no global call cap. |
-| T8 | Webhook forgery | An attacker POSTs to `/twiml/voice` or `/twiml/after` to obtain TwiML or create sessions | Session pollution, junk rows, minor resource use | Routes are read-only for the caller; they do not place calls | **Low to medium.** Twilio `X-Twilio-Signature` validation is not implemented (planned W8). |
+| T8 | Webhook forgery | An attacker POSTs to `/twiml/voice` or `/twiml/after` to obtain TwiML or create sessions | Session pollution, junk rows, minor resource use | `X-Twilio-Signature` validated (HMAC-SHA1 over URL plus sorted params) when `TWILIO_AUTH_TOKEN` is set; invalid or missing signature returns `403` with no session created; skip only when no auth token is configured or `TWILIO_VALIDATE_SIGNATURE=0` | **Closed for the configured deployment.** Residual: an unconfigured token skips the check, and signature validation does not stop a replay inside Twilio's own valid request window if a signed URL leaks. |
 | T9 | Data poisoning via simulate route | POST `/api/simulate/turn` with a victim session key to insert turns and nodes | Corrupted story state, misleading judge dashboard | Requires the victim's signed session cookie, not only the key; 30/min IP plus session limit | **Low.** A caller cannot write to another browser session without its cookie, and PSTN keys are blocked without `obo_judge`. |
 | T10 | Dependency compromise | A malicious npm package or a vulnerable transitive dependency | Code execution, secret theft | Lockfile, small dependency set | **Low to medium.** `npm audit` is not in CI yet. |
 
-### 2.1 The token route is the top risk
+### 2.1 Browser token minting is the top residual risk
 
 `GET /api/twilio/token` requires a valid signed `obo_session` cookie and is
 capped at 20 requests per minute per IP plus session. The token includes a Voice
 grant with `incomingAllow: true` and, when `TWILIO_TWIML_APP_SID` is set, the
-TwiML App as the outgoing application. The TwiML App points at `/twiml/voice`,
-and that route still does not check the destination number. A caller who
-bootstraps a session and obtains a token can therefore use it to place calls
-through the project's Twilio account.
+TwiML App as the outgoing application. The TwiML App points at `/twiml/voice`.
 
-The signed cookie and the limiter raise the cost of bulk minting. They do not
-close the destination gap, and the limiter is in-memory. This is acceptable only
-because the account is small, geo-limited, and monitored. It is not acceptable as
-a final security posture. Before submission, implement at least two of:
+Two guards now bound what that token can dial:
 
-1. Restrict `/twiml/voice` for `From=client:*` calls to
-   `To === TWILIO_PHONE_NUMBER`. Reject anything else with a short `<Say>` and
-   `<Hangup>`, or a `<Reject>`.
-2. Validate `X-Twilio-Signature` on `/twiml/voice` and `/twiml/after`. The signed
-   session cookie is now shipped; webhook authenticity is the remaining gap.
-3. Move the token limiter to durable, shared storage so a restart or the relay
-   process cannot reset or bypass it.
-4. Add a Twilio Console usage trigger at a lower threshold, for example $5, for
-   early warning, in addition to the required $15 trigger.
+1. `/twiml/voice` validates `X-Twilio-Signature` before any session write. The
+   signature is HMAC-SHA1 over the full request URL plus the POST parameters
+   sorted by name and concatenated as `name + value`, using the account auth
+   token. A missing or invalid signature returns `403` and creates no session.
+   The check is skipped only when `TWILIO_AUTH_TOKEN` is unset or
+   `TWILIO_VALIDATE_SIGNATURE=0`.
+2. `/twiml/voice` applies a `To` allowlist. `client:web_` browser identities,
+   the configured `TWILIO_PHONE_NUMBER` (inbound), and E.164 prefixes listed in
+   `TWILIO_ALLOWED_TO_PREFIXES` (default `+1,+44,+61,+65,+62`, which maps to
+   US/CA, GB, AU, SG, ID) are allowed. Anything else gets a short spoken
+   rejection and `<Hangup>`, with no session and no ConversationRelay.
 
-Until those ship, the README and Devpost must not imply that the browser leg is
-hardened against toll fraud.
+Residual gaps:
+
+- `POST /api/session/bootstrap` is open, so a script can still mint many browser
+  keys and one token per 20/min window per IP plus session.
+- The API limiter is in-memory and resets on restart.
+- No global 50 calls per day cap exists; the 20/day cap covers outbound callbacks
+  only.
+- `npm audit` is not in CI, so a vulnerable transitive dependency is not caught.
+- The signature check depends on `TWILIO_AUTH_TOKEN` being configured. A
+  deployment that forgets it silently skips webhook authenticity.
+
+These residuals are acceptable only because the account is small, geo-limited,
+and monitored. They are not a final security posture, and the README and Devpost
+must not describe the browser leg as fully hardened against toll fraud.
 
 ---
 
@@ -132,9 +142,16 @@ Gaps:
 - `SESSION_COOKIE_SECRET` has a development fallback. Production must set a long
   random value. A leaked secret lets an attacker forge the binding between a
   cookie and a browser key; it does not hand over the Twilio account.
+- `POST /api/session/bootstrap` signs a well-formed `client:web_<uuid>` key that
+  the caller supplies, which keeps older clients working. A leaked browser key can
+  therefore be exchanged for a valid cookie. The cookie stops casual cross-site
+  and URL replay; it does not turn the key into a per-user secret.
 - Cookies are stateless. There is no server-side revocation list. Rotating
   `SESSION_COOKIE_SECRET` invalidates every issued cookie, which is the intended
   incident lever, but it also signs out every live browser.
+- `Secure` is derived from `PUBLIC_BASE_URL`, not from the request. A deployment
+  that leaves the default `http://` value issues non-Secure cookies. Set
+  `PUBLIC_BASE_URL=https://<app-domain>` in production.
 - The judge key is shared with judges in the Devpost testing instructions. Treat
   it as semi-public and rotate it after judging. The auth guard accepts it in the
   `x-judge-pin` header as well as through the unlock cookie, so the key itself is
@@ -193,9 +210,10 @@ browser key, and it does not grant PSTN access.
 
 | Status | When | Body |
 | --- | --- | --- |
-| `401` | The session cookie is missing, invalid, or expired on a route that requires one | JSON error, no session data |
-| `403` | The key is outside the cookie binding, including any PSTN E.164 key without a valid `obo_judge` cookie, or a wrong unlock key | JSON error, no session data |
+| `401` | The session cookie is missing, invalid, or expired on a route that requires one | `{ "error": "SESSION_REQUIRED", "message": ... }`, no session data |
+| `403` | The key is outside the cookie binding, a PSTN E.164 key without judge access, or a wrong unlock key | `{ "error": "JUDGE_REQUIRED" }` for a PSTN key; `{ "error": "INVALID_JUDGE_KEY" }` for unlock; no session data |
 | `429` | A sliding-window limit is exceeded | `{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` plus a `Retry-After` header |
+| `503` | A judge unlock is attempted with no judge key configured | `{ "error": "JUDGE_KEY_NOT_CONFIGURED" }` |
 
 ### 3.5 Authorization matrix
 
@@ -203,14 +221,14 @@ browser key, and it does not grant PSTN access.
 | --- | --- | --- | --- |
 | `GET /` (landing), `GET /call` (product), `GET /judge` (dashboard, noindex); `/about` redirects to `/` and `/?judge=1` redirects to `/judge` | Public | None | implemented |
 | `POST /api/session/bootstrap` | Public | Issues a signed cookie for a `client:web_<uuid>` key; no login | implemented |
-| `GET /api/twilio/token` | Browser with a session cookie | Signed `obo_session`, `web_` identity regex, 20/min IP plus session | implemented, destination allowlist still open |
-| `POST /twiml/voice` | Twilio and anyone who knows the URL | None | implemented |
-| `POST /twiml/after` | Twilio and anyone who knows the URL | None | implemented |
-| `GET /api/judge/session?key=` | Browser with a matching session cookie, or judge for PSTN | `obo_session` binding; `obo_judge` for E.164 keys | implemented |
+| `GET /api/twilio/token` | Browser with a session cookie | Signed `obo_session`, `web_` identity regex, 20/min IP plus session | implemented; destination bounded by the `/twiml/voice` allowlist, token minting residual |
+| `POST /twiml/voice` | Twilio with a valid signature | `X-Twilio-Signature` when configured (403 otherwise), `To` allowlist; no session on rejection | implemented, verify with a live signed request |
+| `POST /twiml/after` | Twilio with a valid signature | `X-Twilio-Signature` when configured (403 otherwise) | implemented, verify with a live signed request |
+| `GET /api/judge/session?key=` | Browser with a matching session cookie, or judge for PSTN | `obo_session` binding; `obo_judge` or `x-judge-pin` for E.164 keys | implemented |
 | `POST /api/judge/seed` | Browser with a matching session cookie | `obo_session` binding | implemented |
 | `POST /api/judge/callback` | Judge dashboard or public browser | `JUDGE_PIN` when set; persistent SQLite caps | implemented |
 | `POST /api/judge/unlock` | Judge | `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`) in the body, timing-safe, 5/min | implemented |
-| `POST /api/judge/lock` | Judge | Clears `obo_judge`; no secret required beyond holding the cookie | implemented |
+| `POST /api/judge/lock` | Anyone | Clears `obo_judge`; no secret required | implemented |
 | `POST /api/session/reset` | Browser with a matching session cookie | `obo_session` binding, 10/min | implemented |
 | `POST /api/simulate/turn` | Browser with a matching session cookie | `obo_session` binding, 30/min | implemented |
 | `GET /api/session/live?key=` | Browser with a matching session cookie | `obo_session` binding | implemented |
@@ -221,8 +239,43 @@ browser key, and it does not grant PSTN access.
 | `POST /api/twilio/status` | Twilio | Twilio signature | planned |
 | `POST /api/judge/callback` with `mode: "pstn"` | Judge dashboard or API | `JUDGE_PIN` required, geo, persistent caps | implemented, no dashboard field |
 
-The judge cookie only unlocks PSTN session reads. It does not make a browser
-session read public, and it does not replace the callback PIN.
+Judge access unlocks PSTN session reads. It also satisfies the guard for a
+browser key, which is how the dashboard and scripts inspect an arbitrary session.
+It does not make a session read public to an anonymous visitor, and it does not
+replace the callback PIN.
+
+### 3.6 TwiML signature and destination allowlist
+
+Implemented in `src/lib/twilio-signature.ts` (both routes) and
+`src/lib/twilio-allowlist.ts` (`/twiml/voice` only).
+
+Signature algorithm:
+
+- Twilio sends `X-Twilio-Signature`.
+- Compute HMAC-SHA1 over the exact public URL Twilio signed (`PUBLIC_BASE_URL`
+  plus the route path and query string), followed by every POST parameter,
+  sorted by name, concatenated as `name + value` with no separator, using
+  `TWILIO_AUTH_TOKEN` as the key.
+- Compare the Base64 digest to the header with `crypto.timingSafeEqual` over
+  equal length buffers.
+- A missing or invalid signature returns `403` and writes no session row. It never
+  returns TwiML, so an attacker cannot learn the response shape.
+- The check applies only when `TWILIO_AUTH_TOKEN` is configured. With no auth
+  token, unsigned local requests are skipped. `TWILIO_VALIDATE_SIGNATURE=0`
+  disables the check explicitly even when a token exists.
+
+`To` allowlist in `/twiml/voice`:
+
+- `client:web_...` browser identities are allowed.
+- The configured `TWILIO_PHONE_NUMBER` is allowed for inbound calls.
+- An E.164 `To` whose prefix matches `TWILIO_ALLOWED_TO_PREFIXES` is allowed.
+  Default: `+1,+44,+61,+65,+62`, which maps to US/CA, GB, AU, SG, and ID.
+- Anything else gets a short `<Say>` rejection and `<Hangup>`. No session is
+  created and no `<ConversationRelay>` is emitted.
+
+Validation order is signature, then allowlist, then session lookup and creation,
+then TwiML. A rejected request therefore cannot pollute the graph even when the
+signature is valid.
 
 ---
 
@@ -241,6 +294,11 @@ Implemented:
 - Sliding-window limits are applied to `/api/twilio/token` (20/min),
   `/api/simulate/turn` (30/min), `/api/session/reset` (10/min), and
   `/api/judge/unlock` (5/min), keyed by IP and, where present, the signed session.
+- `/twiml/voice` and `/twiml/after` validate `X-Twilio-Signature` when
+  `TWILIO_AUTH_TOKEN` is configured, and return `403` with no session on a
+  missing or invalid signature. `TWILIO_VALIDATE_SIGNATURE=0` disables the check
+  deliberately. `/twiml/voice` also enforces a `To` allowlist and returns a
+  spoken rejection plus hangup for a disallowed destination.
 - Caller and Mira text is written to SQLite as text, never interpolated into SQL.
   `better-sqlite3` prepared statements are used.
 - Trust is clamped to 0 through 100, and a single turn cannot move it by more
@@ -253,7 +311,6 @@ Implemented:
 
 Planned:
 
-- `X-Twilio-Signature` validation on Twilio webhooks.
 - A maximum body size at the proxy (for example 32 KB) and a maximum WebSocket
   frame size.
 - A durable, shared rate-limit store so the API limiter survives restarts and is
@@ -553,8 +610,8 @@ Rules:
 - `obo_judge` is a signed, HttpOnly, SameSite=Lax cookie set by
   `POST /api/judge/unlock` and cleared by `POST /api/judge/lock`. It unlocks PSTN
   session inspection only.
-- Both cookies are `Secure` when the app is served over HTTPS. Neither is
-  readable by page scripts.
+- Both cookies are `Secure` when `PUBLIC_BASE_URL` is HTTPS. Neither is readable
+  by page scripts. Both have a 30 day max age.
 - The persistent browser value for the UI remains `obo.sessionKey` in
   localStorage. It is a random UUID scoped to the origin.
 - The callback PIN is not persisted. It is held in React state for the request.
@@ -605,12 +662,15 @@ Notes:
 - Identity and E.164 regexes bound the callback destinations.
 - Session key and turn text lengths are bounded.
 - A signed `obo_session` cookie is required on session reads, reset, simulate,
-  token minting, and judge session reads. PSTN keys also require `obo_judge`.
+  token minting, and judge session reads. PSTN keys also require judge access.
 - Sliding-window limits are enforced by IP and, when present, the signed session:
   `/api/twilio/token` 20/min, `/api/simulate/turn` 30/min,
   `/api/session/reset` 10/min, and `/api/judge/unlock` 5/min. A breach returns
   `429` with `{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` and a
   `Retry-After` header.
+- `/twiml/voice` and `/twiml/after` reject a missing or invalid
+  `X-Twilio-Signature` with `403` and create no session. `/twiml/voice` also
+  rejects a `To` outside the allowlist with a spoken message and hangup.
 
 ### 9.2 Planned and required
 
@@ -621,7 +681,7 @@ Notes:
 | Durable API limiter | Move the in-memory API counters to shared storage that survives a restart | App | planned |
 | WebSocket connection cap | For example 20 concurrent relay sockets | Relay | planned |
 | Request body limit | 32 KB at the proxy | Caddy | planned |
-| Twilio signature check | Reject unsigned webhooks | App | planned W8 |
+| Twilio signature check | Reject unsigned webhooks | App | implemented, verify with a live signed request |
 | Dependency audit | `npm audit --omit=dev` in CI | CI | planned |
 
 ### 9.3 Remaining rate-limit weaknesses
@@ -641,10 +701,11 @@ durable. Four gaps remain:
 3. **No global call-start cap.** The 20 per day limit covers outbound callbacks
    only. Inbound PSTN and browser legs are still governed by the 6 minute cap and
    the Twilio geo list. The PRD's 50 calls per day global cap is not implemented.
-4. **Bootstrap is open and the destination allowlist is missing.** A script can
-   bootstrap many `client:web_` sessions and mint one token per 20/min window per
-   IP plus session. `/twiml/voice` still allows any destination. Geo, the in-memory
-   limiter, and the $15 trigger are the brakes.
+4. **Bootstrap is open.** A script can bootstrap many `client:web_` sessions and
+   mint one token per 20/min window per IP plus session. The `/twiml/voice`
+   `To` allowlist now bounds destinations, and the signature check protects the
+   webhook, but bootstrap remains open and the API limiter is in-memory. Geo, the
+   limiter, and the $15 trigger are the remaining brakes.
 
 ### 9.4 WebSocket exposure
 
@@ -674,12 +735,12 @@ the whole submission, but the README and Devpost must match reality.
 | S2 | `.env.example` only | Inspect the file; run `git grep -nE "AC[0-9a-f]{32}"` and `git grep -nE "SK[0-9a-f]{32}"` | No credential-shaped values | implemented, recheck |
 | S3 | MIT license visible | GitHub About panel shows MIT; `LICENSE` at root | Visible and detected as MIT | implemented, verify panel |
 | S4 | Callback PIN and judge key set in production | Curl the callback without a header; unlock with no key | `401 unauthorized` for the callback; `403` for a missing or wrong unlock key | implemented, timing-safe |
-| S5 | Timing-safe key compare | Code review plus unit test | `crypto.timingSafeEqual`; unlock hashes both inputs to 32 bytes; no length leak | implemented for unlock; callback length check remains |
+| S5 | Timing-safe key compare | Code review plus unit test | `crypto.timingSafeEqual` on 32-byte digests; no length leak | implemented; unlock, auth guard, and callback still check length first |
 | S6 | Callback limits survive restart | Trigger, restart, trigger again | Second call refused inside the window | implemented, verify restart |
 | S7 | Global call cap enforced | Inspect code and run a load script | 50 per day global, 20 outbound per day | partial: 20 outbound only; 50 global planned |
 | S8 | Geo permissions limited | Twilio Console screenshot | US, CA, GB, AU, SG, ID only | requires console setup |
-| S9 | Browser token cannot dial arbitrary numbers | Mint a token, attempt a call to a non-project number | `/twiml/voice` rejects or the console blocks it | **partial: signed cookie and 20/min shipped; no `To` allowlist** |
-| S10 | Twilio webhook signatures validated | Send a POST without `X-Twilio-Signature` | Rejected, or explicitly documented as accepted risk | planned W8 |
+| S9 | Browser token cannot dial arbitrary numbers | Mint a token, attempt a call to a non-project number | `/twiml/voice` rejects the `To` with a spoken hangup; no session is created | **closed for the allowlist; verify with a live token call** |
+| S10 | Twilio webhook signatures validated | Send a POST without `X-Twilio-Signature` while `TWILIO_AUTH_TOKEN` is set | `403`, no session, no TwiML | implemented, verify with a live signed and unsigned request |
 | S11 | No audio recording enabled | Twilio Console call recording settings; code search for record verbs | Recording off; no record action in TwiML | requires console setup |
 | S12 | 30 day purge job runs | Insert an old row, run the script, query; then verify the deployed schedule | Old turns and events gone; recent rows kept; memory-node policy intentional | implemented script; deployed schedule unverified |
 | S13 | Transcript export is text only | Download from the Judge dashboard or ending dossier | `.txt`, no audio, no hidden binary | implemented, full session |
@@ -704,28 +765,35 @@ the whole submission, but the README and Devpost must match reality.
 As of 2026-12-13, the following are not implemented, are partial, or must be
 verified before the claim is used:
 
-1. Restriction of browser-originated calls to the project number (S9). The token
-   route now requires a signed session cookie and is capped at 20/min, but
-   `/twiml/voice` still allows any destination through the TwiML App. This
-   remains the top toll-fraud gap.
+1. Browser token minting (S9 residual). The `To` allowlist now rejects a
+   destination outside the browser identities, `TWILIO_PHONE_NUMBER`, or
+   `TWILIO_ALLOWED_TO_PREFIXES`, and creates no session. The residual is token
+   minting itself: bootstrap is open, and the 20/min limiter is in-memory, so a
+   caller can still mint a token and call an allowed prefix. There is no global
+   50/day cap.
 2. Deployed 30 day purge schedule (S12). The script exists and is tested, but the
    scheduled job is not configured or verified. `memory_nodes` are retained by
    default, so a blanket "all text expires" claim is still false.
-3. Twilio webhook signature validation (S10).
+3. Twilio webhook signature validation (S10) is implemented for a configured
+   `TWILIO_AUTH_TOKEN`. The residual is configuration: when no auth token is set,
+   the check is skipped so local unsigned requests work. Production must set the
+   token, and a forgotten token silently weakens the webhook.
 4. Automated prompt injection tests (S15).
 5. Global 50 calls per day (S7). The 20 outbound per day cap is implemented; the
    global inbound cap is not.
 6. The API rate limiter is in-memory (S23, S27). It resets on restart and is not
    shared with the relay. Do not describe it as durable.
-7. The callback comparison still leaks PIN length because of the explicit length
-   check (S5). The unlock route hashes both inputs; the callback should adopt the
-   same helper. The core compare is constant time; the length branch is not.
+7. The unlock, auth guard, and callback comparisons still leak key length because
+   of the explicit length check (S5). The core compare is constant time; the
+   length branch is not. Hash both inputs to 32 bytes to remove it.
 8. Client-asserted Judge Mode via `x-judge-mode: 1` can select the shorter
    callback window without a PIN.
 9. Log redaction (S16). Session keys are still logged in full.
 10. HSTS, Permissions-Policy, and CSP are not configured (S18, S19).
 11. `SESSION_COOKIE_SECRET` has an insecure development fallback (S28). Production
    must set a long random value, and rotating it invalidates every session cookie.
+12. Dependency audit (S20). `npm audit --omit=dev` is not in CI, so a vulnerable
+    transitive package would not block a build.
 
 If any remain open at submission, the README's "What is real vs simulated" table,
 the landing page, and the Devpost description must say so in plain language.
@@ -758,8 +826,11 @@ decisions are deliberate.
 
 1. Should `POST /twiml/voice` reject browser-originated calls to any destination
    other than `TWILIO_PHONE_NUMBER`, or is the signed cookie plus the in-memory
-   limiter enough for a two-week judging window? Current answer: add the `To`
-   allowlist before submission.
+   limiter enough for a two-week judging window? Current answer: implemented. The
+   `To` allowlist accepts browser identities, `TWILIO_PHONE_NUMBER`, and the
+   `TWILIO_ALLOWED_TO_PREFIXES` list (default `+1,+44,+61,+65,+62`) and rejects
+   everything else with a spoken hangup. The open residual is bootstrap and token
+   minting, not the destination.
 2. Does Twilio's Conversation Relay reconnect preserve the same call SID and
    custom parameters after a WebSocket drop? If not, the `/twiml/after` path must
    carry the session key explicitly.

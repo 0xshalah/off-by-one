@@ -1,6 +1,7 @@
 # Off by One - Project Audit and Remediation Plan
 
 **Audit date:** 2026-12-12
+**Last updated:** 2026-12-13
 **Scope:** repository root, all three design kit folders, both PRD sources, current `src/` tree
 **Purpose:** consolidate every known defect into one prioritized engineering document with exact paths and evidence
 
@@ -25,7 +26,7 @@
 | `perbaikan prd - full prd.md` | file | 295 lines | Source PRD dump. Contains formatting defects and a trailing chat artifact. Not shipped. |
 | root `PRD*.md` (old file, filename contains a typographic dash) | file | 127 lines | Old truncated PRD. Stops mid-TwiML inside section 6.1. Not shipped. |
 | `LICENSE` | file | MIT | Present at repo root; still needs the GitHub About panel check. |
-| `.env.example` | file | 37 lines | Documents every provider variable, `SIMULATION_MODE`, `JUDGE_PIN`. |
+| `.env.example` | file | 63 lines | Documents every provider variable, `SIMULATION_MODE`, `JUDGE_PIN`, TwiML signature validation, and the `To` allowlist. |
 | `package.json` | file | v0.1.0 | Next 15.5, React 19, better-sqlite3, Twilio 6.4, Tailwind 3.4. |
 | `src/` | tree | about 37 files at final pass | App Router pages, ported components, lib, content JSON, relay, and API routes. See 1.4. |
 | `off-by-one-brand-kit/` | folder | 53 files | Brand vectors, PNGs, PWA icons, tokens, guidelines. |
@@ -226,7 +227,8 @@ Closed after the scaffold and the four build waves:
 
 Still open: kit asset hygiene (L9-L11, H5-H6), sample telemetry instrumentation (L12),
 live Twilio/Gemini/ElevenLabs verification (G1-G5), PSTN outbound callback panel, global
-50 calls/day cap, Twilio webhook signature validation, and a measured p95.
+50 calls/day cap, a durable API limiter, and a measured p95. TwiML signature validation
+and the `To` allowlist were closed later; see 6.5.
 
 ### 6.2 Dashboard and IA (IA v2.3)
 
@@ -275,14 +277,16 @@ Closed findings:
   `/summary`, `/dossier`, `/transcript`, `/reset`, `/api/simulate/turn`,
   `/api/twilio/token`, `/api/judge/session`, and `/api/judge/seed` now require a
   signed HttpOnly `obo_session` cookie bound to the requested
-  `client:web_<uuid>` key. A missing or invalid cookie returns 401; a key outside
-  the cookie binding returns 403. Implemented in `src/lib/session-cookie.ts`,
-  `src/lib/auth-guard.ts`, and `src/app/api/session/bootstrap/route.ts`.
+  `client:web_<uuid>` key. For a browser key without judge access, a missing or
+  invalid cookie returns 401; a key outside the cookie binding returns 403.
+  Implemented in `src/lib/session-cookie.ts`, `src/lib/auth-guard.ts`, and
+  `src/app/api/session/bootstrap/route.ts`.
 - **PSTN E.164 key as a bearer secret.** `/api/session/live?key=+1...` and the
-  other session routes return 403 without a valid `obo_judge` cookie. A judge
-  obtains it through `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (fallback
-  `JUDGE_PIN`, timing-safe compare) and clears it with
-  `POST /api/judge/lock`. Implemented in `src/app/api/judge/unlock/route.ts` and
+  other session routes return 403 without judge access: a valid `obo_judge`
+  cookie or a valid `x-judge-pin` header. A judge obtains the cookie through
+  `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`,
+  timing-safe compare) and clears it with `POST /api/judge/lock`. Implemented in
+  `src/app/api/judge/unlock/route.ts` and
   `src/app/api/judge/lock/route.ts`.
 - **Unauthenticated simulate writes and token minting.** Both routes now require
   the signed session cookie. `/api/simulate/turn` and `/api/twilio/token` also
@@ -297,18 +301,54 @@ Residual risks kept open:
 
 - The API limiter is in-memory per Next process. It resets on restart and is not
   shared with the relay. It is not a durable or global cap.
-- `/twiml/voice` still does not restrict a browser-originated `To` number, so the
-  toll-fraud path in T1/S9 remains open even though token minting now needs a
-  cookie. This is the top security gap.
-- Twilio `X-Twilio-Signature` validation is still absent on the webhooks.
+- `/twiml/voice` now applies the `To` allowlist and both TwiML routes validate
+  `X-Twilio-Signature`; see 6.5. The residual is bootstrap and token minting, not
+  the destination.
+- Twilio `X-Twilio-Signature` validation is implemented for a configured
+  `TWILIO_AUTH_TOKEN`; see 6.5. A deployment with no token skips the check.
 - `SESSION_COOKIE_SECRET` has an insecure development fallback. Production must
   set a long random value.
 - The signed cookie is not a login wall and is not an account system. It binds a
   browser to one key; it does not stop a caller from bootstrapping many sessions.
+- `POST /api/session/bootstrap` accepts and signs a well-formed
+  `client:web_<uuid>` key, so a leaked browser key can still be exchanged for a
+  cookie. The cookie blocks casual cross-site and URL replay, not key theft.
 - Cookie values are stateless; there is no per-session revocation list. Rotating
   the secret invalidates every cookie.
 - No live browser or PSTN test has been recorded for the new layer yet. The
   statuses above are code and contract status, not live evidence.
+
+### 6.5 TwiML hardening and Security & Access tab (2026-12-13)
+
+Closed findings:
+
+- **T8, webhook forgery.** `/twiml/voice` and `/twiml/after` validate
+  `X-Twilio-Signature` (HMAC-SHA1 over the full URL plus POST params sorted by
+  name) when `TWILIO_AUTH_TOKEN` is configured. A missing or invalid signature
+  returns `403` before `getOrCreateSession`, so no junk row is written. Skip
+  happens only when no auth token is set or `TWILIO_VALIDATE_SIGNATURE=0`.
+  Implemented in `src/lib/twilio-signature.ts`.
+- **T1, `To` allowlist gap.** `/twiml/voice` accepts `client:web_` identities,
+  `TWILIO_PHONE_NUMBER`, and E.164 prefixes from `TWILIO_ALLOWED_TO_PREFIXES`
+  (default `+1,+44,+61,+65,+62`). A disallowed `To` gets a short `<Say>` and
+  `<Hangup>` with no session and no ConversationRelay. Implemented in
+  `src/lib/twilio-allowlist.ts`.
+- **Security visibility.** `/judge` has a `Security & Access` tab
+  (`src/components/security/SecurityAccessView.tsx`, built by
+  `buildSecurityAccessData` in `src/lib/security-access.ts`) backed by real route
+  responses: session integrity, rate-limit policy, PSTN unlock and lock, public
+  browser session, client-observed audit events, and an enforced-endpoint matrix.
+  D19 records the decision.
+
+T1 remains open as a residual, but not for destination control:
+
+- `POST /api/session/bootstrap` is open, so a caller can mint many browser keys.
+- The API limiter is in-memory per Next process and resets on restart.
+- There is no global 50 calls/day cap; the 20/day cap covers outbound callbacks
+  only.
+- Signature validation is skipped when `TWILIO_AUTH_TOKEN` is empty.
+- The `/judge` tab and the signed and unsigned TwiML paths have no recorded live
+  proof yet. Run the Devpost test steps on the deployment before claiming them.
 
 ---
 
@@ -327,4 +367,5 @@ Residual risks kept open:
 - [ ] Fonts are bundled and the build passes offline.
 - [ ] `docs/PRD.md`, `docs/DECISIONS.md`, and the shipped code agree on routes, pacing, export format, ending dossier policy, and the `flags_json` deviation.
 - [ ] Session reads and resets require the signed cookie; PSTN keys return 403 without judge unlock; a burst returns 429 with `Retry-After`.
+- [ ] Unsigned `/twiml/voice` and `/twiml/after` return 403 when `TWILIO_AUTH_TOKEN` is set; a disallowed `To` returns a spoken rejection with no session.
 - [ ] No em or en dashes in source, content, or docs.

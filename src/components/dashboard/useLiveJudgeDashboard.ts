@@ -20,6 +20,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import sampleDashboardMock from "@/content/dashboard-mock-state.json";
 import type { JudgeDashboardState } from "@/components/dashboard/dashboard.types";
+import type {
+  HttpSecurityCode,
+  SecurityAuditEvent,
+} from "@/components/security/security.types";
 import { buildJudgeDashboardState } from "@/lib/dashboard-adapter";
 import {
   bootstrapSessionKey,
@@ -56,6 +60,9 @@ export interface LiveJudgeDashboard {
   unlockPending: boolean;
   unlockError: string | null;
   fallbackSessionKey: string | null;
+  auditLog: SecurityAuditEvent[];
+  judgeAuthorized: boolean;
+  cooldownSec: number;
   refresh: () => Promise<void>;
   resetMemory: () => Promise<DashboardActionResult>;
   triggerCallback: (pin: string) => Promise<DashboardActionResult>;
@@ -160,6 +167,13 @@ function retryAfterSeconds(body: unknown): number {
     : UNLOCK_RATE_LIMIT_FALLBACK_S;
 }
 
+/** Maps a response status to the audit codes rendered by the security view. */
+function securityCode(status: number): HttpSecurityCode | null {
+  if (status === 200) return 200;
+  if (status === 401 || status === 403 || status === 429) return status;
+  return null;
+}
+
 function unlockErrorMessage(status: number, body: unknown): string {
   switch (status) {
     case 401:
@@ -203,16 +217,70 @@ export function useLiveJudgeDashboard(
   const [fallbackSessionKey, setFallbackSessionKey] = useState<string | null>(
     null,
   );
+  const [auditLog, setAuditLog] = useState<SecurityAuditEvent[]>([]);
+  const [cooldownSec, setCooldownSec] = useState<number>(0);
 
   const mountedRef = useRef<boolean>(false);
   const hasLiveRef = useRef<boolean>(false);
   const requestSeqRef = useRef<number>(0);
   const accessStatusRef = useRef<JudgeAccessStatus>("ok");
+  const auditSeqRef = useRef<number>(0);
+  const verifiedKeyRef = useRef<string | null>(null);
 
-  const applyAccessStatus = useCallback((next: JudgeAccessStatus): void => {
-    accessStatusRef.current = next;
-    setAccessStatus(next);
+  /**
+   * Records a security event the client actually observed. Events are bounded
+   * so the audit column stays readable during a long session.
+   */
+  const appendAudit = useCallback(
+    (event: Omit<SecurityAuditEvent, "id" | "time">): void => {
+      const now = new Date();
+      const time = [now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map((part) => String(part).padStart(2, "0"))
+        .join(":");
+      const id = `ev-${now.getTime()}-${auditSeqRef.current}`;
+      auditSeqRef.current += 1;
+      const entry: SecurityAuditEvent = { id, time, ...event };
+      setAuditLog((previous) => [entry, ...previous].slice(0, 12));
+    },
+    [],
+  );
+
+  const startCooldown = useCallback((seconds: number): void => {
+    const next = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
+    if (next > 0) {
+      setCooldownSec(next);
+    }
   }, []);
+
+  const applyAccessStatus = useCallback(
+    (next: JudgeAccessStatus, observe = true): void => {
+      const previous = accessStatusRef.current;
+      accessStatusRef.current = next;
+      setAccessStatus(next);
+
+      if (observe && next !== previous && next !== "ok") {
+        appendAudit({
+          method: "GET",
+          path: "/api/judge/session",
+          status: next === "unauthorized" ? 401 : 403,
+          note:
+            next === "unauthorized"
+              ? "401 SESSION_REQUIRED (SIGNED COOKIE MISSING)"
+              : "403 JUDGE_REQUIRED (JUDGE KEY REQUIRED)",
+        });
+      }
+    },
+    [appendAudit],
+  );
+
+  // Live second-by-second countdown for a real 429 Retry-After value.
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSec((previous) => (previous <= 1 ? 0 : previous - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSec]);
 
   const refresh = useCallback(async (): Promise<void> => {
     const key = sessionKey;
@@ -233,8 +301,18 @@ export function useLiveJudgeDashboard(
       if (response.status === 401 || response.status === 403) {
         // The session is gated. Never leave the previous live or sample data on
         // screen as if it belonged to this session.
+        const gatedStatus = response.status;
         hasLiveRef.current = false;
-        applyAccessStatus(response.status === 401 ? "unauthorized" : "locked");
+        applyAccessStatus(gatedStatus === 401 ? "unauthorized" : "locked", false);
+        appendAudit({
+          method: "GET",
+          path: "/api/judge/session",
+          status: gatedStatus,
+          note:
+            gatedStatus === 401
+              ? "401 SESSION_REQUIRED (SIGNED COOKIE MISSING)"
+              : "403 JUDGE_REQUIRED (JUDGE KEY REQUIRED)",
+        });
         setError(null);
         setUnlockError(null);
         setMode("sample");
@@ -281,6 +359,18 @@ export function useLiveJudgeDashboard(
       setUnlockError(null);
       applyAccessStatus("ok");
       hasLiveRef.current = true;
+
+      if (verifiedKeyRef.current !== key) {
+        verifiedKeyRef.current = key;
+        appendAudit({
+          method: "GET",
+          path: "/api/judge/session",
+          status: 200,
+          note: isBrowserSessionKey(key)
+            ? "200 OK (SIGNED SESSION COOKIE VERIFIED)"
+            : "200 OK (JUDGE COOKIE VERIFIED)",
+        });
+      }
     } catch (cause) {
       if (sequence !== requestSeqRef.current || !mountedRef.current) return;
       setError(
@@ -299,11 +389,12 @@ export function useLiveJudgeDashboard(
         setLoading(false);
       }
     }
-  }, [applyAccessStatus, sessionKey]);
+  }, [appendAudit, applyAccessStatus, sessionKey]);
 
   useEffect(() => {
     mountedRef.current = true;
     hasLiveRef.current = false;
+    verifiedKeyRef.current = null;
 
     // Resolve the dashboard session first. The fallback helper may create and
     // store a browser key, and that must not turn a cold /judge visit into a
@@ -321,7 +412,7 @@ export function useLiveJudgeDashboard(
     setUnlockError(null);
 
     if (!key) {
-      applyAccessStatus("ok");
+      applyAccessStatus("ok", false);
       setError(null);
       setLoading(false);
       return () => {
@@ -331,7 +422,7 @@ export function useLiveJudgeDashboard(
 
     // A PSTN key is gated until the session API proves otherwise, so the
     // dashboard panels never flash mock transcript, trust, or nodes.
-    applyAccessStatus(isBrowserSessionKey(key) ? "ok" : "locked");
+    applyAccessStatus(isBrowserSessionKey(key) ? "ok" : "locked", false);
     setError(null);
     setLoading(true);
 
@@ -414,6 +505,12 @@ export function useLiveJudgeDashboard(
             setUnlockError(message);
             return { ok: false, message };
           }
+          appendAudit({
+            method: "POST",
+            path: "/api/judge/unlock",
+            status: 200,
+            note: "200 OK (JUDGE KEY VERIFIED // HttpOnly)",
+          });
           return {
             ok: true,
             message: "Judge Access Key verified. PSTN inspection unlocked.",
@@ -421,10 +518,23 @@ export function useLiveJudgeDashboard(
         }
 
         const message = unlockErrorMessage(response.status, body);
+        const code = securityCode(response.status) ?? 403;
+        if (response.status === 429) {
+          startCooldown(retryAfterSeconds(body));
+        }
+        appendAudit({
+          method: "POST",
+          path: "/api/judge/unlock",
+          status: code,
+          note:
+            response.status === 429
+              ? `429 TOO MANY REQUESTS (RETRY IN ${retryAfterSeconds(body)}S)`
+              : `${response.status} JUDGE KEY REJECTED`,
+        });
         if (response.status === 401) {
-          applyAccessStatus("unauthorized");
+          applyAccessStatus("unauthorized", false);
         } else if (response.status === 403) {
-          applyAccessStatus("locked");
+          applyAccessStatus("locked", false);
         }
         setUnlockError(message);
         return { ok: false, message };
@@ -438,32 +548,50 @@ export function useLiveJudgeDashboard(
         }
       }
     },
-    [applyAccessStatus, refresh],
+    [appendAudit, applyAccessStatus, refresh, startCooldown],
   );
 
   const lockJudge = useCallback(async (): Promise<void> => {
+    let lockStatus: HttpSecurityCode = 200;
     try {
-      await fetch("/api/judge/lock", {
+      const response = await fetch("/api/judge/lock", {
         method: "POST",
         cache: "no-store",
         credentials: "same-origin",
       });
+      if (response.status === 401) {
+        lockStatus = 401;
+      } else if (response.status === 403) {
+        lockStatus = 403;
+      } else if (response.status === 429) {
+        lockStatus = 429;
+      }
     } catch {
       // Locking is best effort. The local state still hides gated data and the
       // refresh below confirms the server side access status.
     }
 
     hasLiveRef.current = false;
+    verifiedKeyRef.current = null;
     setMode("sample");
     setState(SAMPLE_STATE);
     setRuntime(null);
     setCallState(null);
     setError(null);
     setUnlockError(null);
-    applyAccessStatus("locked");
+    applyAccessStatus("locked", false);
+    appendAudit({
+      method: "POST",
+      path: "/api/judge/lock",
+      status: lockStatus,
+      note:
+        lockStatus === 200
+          ? "JUDGE SESSION LOCKED (LOCAL STATE APPLIED)"
+          : `${lockStatus} RESPONSE (LOCAL LOCK APPLIED)`,
+    });
 
     await refresh();
-  }, [applyAccessStatus, refresh]);
+  }, [appendAudit, applyAccessStatus, refresh]);
 
   const resetMemory = useCallback(async (): Promise<DashboardActionResult> => {
     if (!sessionKey || mode === "sample") {
@@ -481,6 +609,21 @@ export function useLiveJudgeDashboard(
       const body = await readJson(response);
 
       if (!response.ok) {
+        const code = securityCode(response.status);
+        if (code !== null) {
+          if (code === 429) {
+            startCooldown(retryAfterSeconds(body));
+          }
+          appendAudit({
+            method: "POST",
+            path: "/api/session/reset",
+            status: code,
+            note:
+              response.status === 429
+                ? `429 TOO MANY REQUESTS (RETRY IN ${retryAfterSeconds(body)}S)`
+                : `${response.status} RESET REJECTED`,
+          });
+        }
         return {
           ok: false,
           message:
@@ -493,7 +636,7 @@ export function useLiveJudgeDashboard(
     } catch {
       return { ok: false, message: "Session reset request failed." };
     }
-  }, [mode, refresh, sessionKey]);
+  }, [appendAudit, mode, refresh, sessionKey, startCooldown]);
 
   const triggerCallback = useCallback(
     async (pin: string): Promise<DashboardActionResult> => {
@@ -535,10 +678,26 @@ export function useLiveJudgeDashboard(
         }
 
         if (response.status === 401 || response.status === 403) {
+          appendAudit({
+            method: "POST",
+            path: "/api/judge/callback",
+            status: response.status,
+            note:
+              response.status === 401
+                ? "401 SESSION_REQUIRED (CALLBACK REJECTED)"
+                : "403 JUDGE_PIN_REQUIRED (CALLBACK REJECTED)",
+          });
           return { ok: false, message: "Judge PIN required or invalid." };
         }
 
         if (response.status === 429) {
+          startCooldown(retryAfterSeconds(body));
+          appendAudit({
+            method: "POST",
+            path: "/api/judge/callback",
+            status: 429,
+            note: `429 TOO MANY REQUESTS (RETRY IN ${retryAfterSeconds(body)}S)`,
+          });
           return {
             ok: false,
             message: `Rate limited. Retry in ${retryAfterSeconds(body)}s.`,
@@ -560,7 +719,7 @@ export function useLiveJudgeDashboard(
         return { ok: false, message: "Callback request failed." };
       }
     },
-    [mode, sessionKey],
+    [appendAudit, mode, sessionKey, startCooldown],
   );
 
   const exportJson = useCallback(async (): Promise<DashboardActionResult> => {
@@ -589,6 +748,24 @@ export function useLiveJudgeDashboard(
         const status = !sessionResponse.ok
           ? sessionResponse.status
           : transcriptResponse.status;
+        const failedPath = !sessionResponse.ok
+          ? "/api/judge/session"
+          : "/api/session/transcript";
+        const code = securityCode(status);
+        if (code !== null) {
+          if (code === 429) {
+            startCooldown(retryAfterSeconds(sessionBody));
+          }
+          appendAudit({
+            method: "GET",
+            path: failedPath,
+            status: code,
+            note:
+              status === 429
+                ? `429 TOO MANY REQUESTS (EXPORT BLOCKED)`
+                : `${status} EXPORT BLOCKED`,
+          });
+        }
         return {
           ok: false,
           message: detail ?? `Export failed (${status}).`,
@@ -638,7 +815,15 @@ export function useLiveJudgeDashboard(
     } catch {
       return { ok: false, message: "Export failed." };
     }
-  }, [mode, sessionKey]);
+  }, [appendAudit, mode, sessionKey, startCooldown]);
+
+  /**
+   * Browser owners and judge-key holders both reach `ok`: the auth guard only
+   * returns 200 for a verified owner cookie or a verified judge cookie, and a
+   * PSTN key can only succeed through the judge cookie. A cold page with no
+   * session is not treated as judge authorized.
+   */
+  const judgeAuthorized = accessStatus === "ok" && sessionKey !== null;
 
   return {
     state,
@@ -654,6 +839,9 @@ export function useLiveJudgeDashboard(
     unlockPending,
     unlockError,
     fallbackSessionKey,
+    auditLog,
+    judgeAuthorized,
+    cooldownSec,
     refresh,
     resetMemory,
     triggerCallback,

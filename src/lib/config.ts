@@ -50,6 +50,17 @@ export interface AppConfig {
   judgeModeParam: string;
   ttsProvider: string;
   sttProvider: string;
+  /**
+   * Validate `X-Twilio-Signature` on the TwiML webhooks. Defaults to true.
+   * Validation still requires a non-empty `twilio.authToken`; without one the
+   * routes accept unsigned local requests for development and tests.
+   */
+  twilioValidateSignature: boolean;
+  /**
+   * Normalized E.164 country prefixes accepted as the TwiML `To` value.
+   * Always contains at least the five defaults.
+   */
+  twilioAllowedToPrefixes: string[];
   twilio: TwilioConfig;
   llm: LlmConfig;
 }
@@ -63,6 +74,9 @@ const DEFAULT_STT_PROVIDER = "Deepgram";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_SESSION_COOKIE_SECRET = "off-by-one-dev-cookie-secret";
+const DEFAULT_TWILIO_ALLOWED_TO_PREFIXES = ["+1", "+44", "+61", "+65", "+62"];
+/** A country calling prefix: `+` then one to three digits, no leading zero. */
+const TWILIO_TO_PREFIX_PATTERN = /^\+[1-9]\d{0,2}$/;
 
 function env(name: string): string {
   const value = process.env[name];
@@ -111,6 +125,16 @@ function readLlmConfig(): LlmConfig {
   };
 }
 
+function parseTwilioAllowedToPrefixes(raw: string): string[] {
+  if (!raw) return [...DEFAULT_TWILIO_ALLOWED_TO_PREFIXES];
+  const parsed = raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => TWILIO_TO_PREFIX_PATTERN.test(value));
+  if (parsed.length === 0) return [...DEFAULT_TWILIO_ALLOWED_TO_PREFIXES];
+  return Array.from(new Set(parsed));
+}
+
 export function loadConfig(): AppConfig {
   const databasePath = resolveStoragePath(env("DATABASE_PATH"), DEFAULT_DATABASE_PATH);
   const metricsPath = resolveStoragePath(env("METRICS_PATH"), DEFAULT_METRICS_PATH);
@@ -133,6 +157,10 @@ export function loadConfig(): AppConfig {
     judgeModeParam: env("NEXT_PUBLIC_JUDGE_MODE_PARAM") || "judge",
     ttsProvider: env("TTS_PROVIDER") || DEFAULT_TTS_PROVIDER,
     sttProvider: env("STT_PROVIDER") || DEFAULT_STT_PROVIDER,
+    twilioValidateSignature: env("TWILIO_VALIDATE_SIGNATURE") !== "0",
+    twilioAllowedToPrefixes: parseTwilioAllowedToPrefixes(
+      env("TWILIO_ALLOWED_TO_PREFIXES"),
+    ),
     twilio: readTwilioConfig(),
     llm: readLlmConfig(),
   };

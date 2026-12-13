@@ -4,36 +4,48 @@
  * Fallback handoff after a dropped Conversation Relay connection or a TTS
  * provider failure. Switches to Google Neural2 so an ElevenLabs outage does
  * not end the call.
+ *
+ * When `TWILIO_AUTH_TOKEN` is set and `TWILIO_VALIDATE_SIGNATURE` is not 0,
+ * the request must carry a valid `X-Twilio-Signature`. An invalid request is
+ * rejected before a session is created or read.
  */
 
 import { getOrCreateSession } from "../../../lib/db";
-import { loadConfig, publicBaseUrl, relayWsUrl } from "../../../lib/config";
+import {
+  loadConfig,
+  publicBaseUrl,
+  relayWsUrl,
+  type AppConfig,
+} from "../../../lib/config";
+import { validateTwilioSignature } from "../../../lib/twilio-signature";
 import { openingLine } from "../../../server/prompts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type UnknownRecord = Record<string, unknown>;
-
-function readConfig(): UnknownRecord {
+function readConfig(): AppConfig | null {
   try {
-    const cfg: unknown = loadConfig();
-    return typeof cfg === "object" && cfg !== null ? (cfg as UnknownRecord) : {};
+    return loadConfig();
   } catch {
-    return {};
+    return null;
   }
 }
 
-function setting(configNames: string[], fallback: string): string {
-  const cfg = readConfig();
+function setting(
+  config: AppConfig | null,
+  configNames: string[],
+  fallback: string,
+): string {
+  if (!config) return fallback;
+  const root: unknown = config;
   for (const name of configNames) {
-    let current: unknown = cfg;
+    let current: unknown = root;
     for (const part of name.split(".")) {
       if (typeof current !== "object" || current === null) {
         current = undefined;
         break;
       }
-      current = (current as UnknownRecord)[part];
+      current = (current as Record<string, unknown>)[part];
     }
     if (typeof current === "string" && current.trim()) return current.trim();
   }
@@ -55,24 +67,83 @@ function fallbackWsUrl(sessionKey: string): string {
   return `${base}${separator}session=${encodeURIComponent(sessionKey)}&fallback=1`;
 }
 
-async function resolveFrom(request: Request, url: URL): Promise<string> {
-  const fromQuery = url.searchParams.get("From") ?? url.searchParams.get("from");
-  if (fromQuery) return fromQuery;
-  if (request.method !== "POST") return "";
+interface RequestParams {
+  /** Query and form values together, first value wins, for From lookups. */
+  all: Record<string, string>;
+  /** Form values only: Twilio signs these on top of the URL. */
+  post: Record<string, string>;
+}
+
+/**
+ * Merge query parameters and the form body, first value wins. The body is read
+ * exactly once so the signature check and the `From` fallback agree.
+ */
+async function collectParams(
+  request: Request,
+  url: URL,
+): Promise<RequestParams> {
+  const all: Record<string, string> = {};
+  for (const [key, value] of url.searchParams) {
+    if (!(key in all)) all[key] = value;
+  }
+  const post: Record<string, string> = {};
+  if (request.method !== "POST") return { all, post };
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.includes("form")) return "";
+  if (!contentType.includes("form")) return { all, post };
   try {
     const body = await request.formData();
-    const value = body.get("From");
-    return typeof value === "string" ? value : "";
+    for (const [key, value] of body) {
+      if (typeof value !== "string") continue;
+      if (!(key in post)) post[key] = value;
+      if (!(key in all)) all[key] = value;
+    }
   } catch {
-    return "";
+    // A malformed body leaves only the query parameters.
   }
+  return { all, post };
+}
+
+function firstValue(
+  params: Record<string, string>,
+  names: string[],
+): string | null {
+  for (const name of names) {
+    const value = params[name];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return null;
+}
+
+function invalidSignature(): Response {
+  return new Response("Invalid Twilio signature.", {
+    status: 403,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 async function buildTwiml(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const from = await resolveFrom(request, url);
+  const params = await collectParams(request, url);
+  const config = readConfig();
+  const authToken = config?.twilio.authToken ?? "";
+  const signatureActive =
+    Boolean(authToken) && config?.twilioValidateSignature !== false;
+
+  if (signatureActive) {
+    const signedUrl = `${publicBaseUrl()}/twiml/after${url.search}`;
+    const valid = validateTwilioSignature({
+      authToken,
+      url: signedUrl,
+      params: params.post,
+      signature: request.headers.get("x-twilio-signature"),
+    });
+    if (!valid) return invalidSignature();
+  }
+
+  const from = firstValue(params.all, ["From", "from"]) ?? "";
   const sessionKey = (url.searchParams.get("session") || from || "client:web_fallback").slice(
     0,
     200,
@@ -83,6 +154,7 @@ async function buildTwiml(request: Request): Promise<Response> {
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";
   const interruptSensitivity = session.activeConfig.interruptSensitivity || "low";
   const voice = setting(
+    config,
     ["fallbackVoice", "googleVoice", "twilio.fallbackVoice"],
     "Google.en-US-Neural2-F",
   );

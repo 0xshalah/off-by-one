@@ -12,7 +12,10 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { OffByOneLogo } from "@/components/OffByOneLogo";
+import { SecurityAccessView } from "@/components/security/SecurityAccessView";
 import { JudgePstnUnlockPanel } from "@/components/security/JudgePstnUnlockPanel";
+import { buildSecurityAccessData } from "@/lib/security-access";
+import { readStoredSessionKey } from "@/lib/session-key";
 import {
   isBrowserSessionKey,
   useLiveJudgeDashboard,
@@ -116,12 +119,16 @@ export function JudgeDashboardPage({
     unlockPending,
     unlockError,
     fallbackSessionKey,
+    auditLog,
+    judgeAuthorized,
+    cooldownSec,
     refresh,
     resetMemory,
     triggerCallback,
     exportJson,
   } = dashboard;
 
+  const [tab, setTab] = useState<"workspace" | "security">("workspace");
   const [notice, setNotice] = useState<StatusNotice | null>(null);
   const [judgeKeyInput, setJudgeKeyInput] = useState("");
   const [pendingAction, setPendingAction] = useState<
@@ -183,6 +190,36 @@ export function JudgeDashboardPage({
     0,
   );
   const histogramLabel = `Turn latency histogram. p50 ${state.latency.p50TurnMs} milliseconds, p95 ${state.latency.p95TurnMs} milliseconds.`;
+
+  const lastTranscriptTurn =
+    state.transcript.length > 0
+      ? state.transcript[state.transcript.length - 1]
+      : null;
+  const lastTurnLine = lastTranscriptTurn
+    ? `${lastTranscriptTurn.timestamp} ${
+        lastTranscriptTurn.role === "mira"
+          ? "MIRA"
+          : lastTranscriptTurn.role === "caller"
+            ? "CALLER"
+            : "SYSTEM"
+      }: ${lastTranscriptTurn.text}`
+    : null;
+
+  const securityData = buildSecurityAccessData({
+    sessionKey,
+    accessStatus,
+    chapter: state.activeChapter,
+    trust: state.trust,
+    lastTurn: lastTurnLine,
+    callStateActive: state.callActive,
+    callStateTimer: state.callTimer,
+    auditLog,
+    fallbackSessionKey,
+    isPstn: isPstnSessionKey(sessionKey),
+    maskedNumber: maskedSessionKey,
+    judgeAuthorized,
+    cooldownSec,
+  });
 
   useEffect(() => {
     if (!resetArmed) {
@@ -282,10 +319,12 @@ export function JudgeDashboardPage({
   };
 
   const handleSwitchToBrowserSession = () => {
-    if (!fallbackSessionKey) return;
-    window.location.assign(
-      `/judge?session=${encodeURIComponent(fallbackSessionKey)}`,
-    );
+    const stored = readStoredSessionKey();
+    const target =
+      fallbackSessionKey ??
+      (stored && isBrowserSessionKey(stored) ? stored : null);
+    if (!target) return;
+    window.location.assign(`/judge?session=${encodeURIComponent(target)}`);
   };
 
   const focusStepAt = (index: number) => {
@@ -353,6 +392,36 @@ export function JudgeDashboardPage({
               <span className="hidden font-mono text-[10px] uppercase tracking-[0.12em] text-[#7C8792] sm:inline">
                 / LIVE JUDGE DASHBOARD
               </span>
+              <div
+                role="group"
+                aria-label="Dashboard views"
+                className="flex items-stretch border border-[#262C33] bg-[#13171B]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={tab === "workspace"}
+                  onClick={() => setTab("workspace")}
+                  className={`min-h-[34px] border-b-2 px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C85A32] sm:text-[10px] ${
+                    tab === "workspace"
+                      ? "border-b-[#C85A32] bg-[#161B20] text-[#EFECE6]"
+                      : "border-b-transparent text-[#A6B0B9] hover:text-[#EFECE6]"
+                  }`}
+                >
+                  Workspace
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tab === "security"}
+                  onClick={() => setTab("security")}
+                  className={`min-h-[34px] border-b-2 border-l border-l-[#262C33] px-2.5 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#C85A32] sm:text-[10px] ${
+                    tab === "security"
+                      ? "border-b-[#C85A32] bg-[#161B20] text-[#EFECE6]"
+                      : "border-b-transparent text-[#A6B0B9] hover:text-[#EFECE6]"
+                  }`}
+                >
+                  Security &amp; Access
+                </button>
+              </div>
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -674,7 +743,22 @@ export function JudgeDashboardPage({
         className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 border-x border-[#262C33] lg:grid-cols-12"
       >
         {accessGranted ? (
-          <>
+          tab === "security" ? (
+            <SecurityAccessView
+              data={securityData}
+              authorized={judgeAuthorized}
+              judgeKeyInput={judgeKeyInput}
+              onJudgeKeyChange={setJudgeKeyInput}
+              onUnlock={handleUnlock}
+              onLock={handleLock}
+              onSwitchToBrowserSession={handleSwitchToBrowserSession}
+              unlockError={unlockError}
+              isUnlocking={unlockPending}
+              cooldownSec={cooldownSec}
+              onOpenWorkspace={() => setTab("workspace")}
+            />
+          ) : (
+            <>
         {/* COLUMN 1: 01 // LIVE CALL AND TRANSCRIPT */}
         <section
           aria-labelledby="panel-live-call"
@@ -1164,6 +1248,7 @@ export function JudgeDashboardPage({
           </section>
         </div>
           </>
+          )
         ) : (
           <section
             aria-labelledby="panel-judge-access"

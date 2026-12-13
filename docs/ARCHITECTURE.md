@@ -50,6 +50,17 @@ the PRD wins and this document is fixed.
   `/api/judge/unlock` 5/min, keyed by IP and, when present, the signed session.
   Breaches return 429 with `Retry-After`. The limiter is per Next process, resets
   on restart, and is not shared with the relay.
+- **D18. TwiML signature and To allowlist.** `/twiml/voice` and `/twiml/after`
+  validate `X-Twilio-Signature` when `TWILIO_AUTH_TOKEN` is configured and return
+  403 before any session write. `/twiml/voice` allows `client:web_` identities,
+  `TWILIO_PHONE_NUMBER`, and E.164 prefixes in `TWILIO_ALLOWED_TO_PREFIXES`
+  (default `+1,+44,+61,+65,+62`); anything else gets a spoken rejection and
+  hangup. Validation order is signature, allowlist, session, TwiML.
+- **D19. Security & Access tab.** `/judge` adds a `Security & Access` tab backed
+  by real route responses: session integrity, rate-limit policy, PSTN unlock and
+  lock, public browser session, client-observed audit events, and an
+  enforced-endpoint matrix. It does not invent a durable limiter or a successful
+  unlock.
 
 ## 2. Stack
 
@@ -107,10 +118,13 @@ src/
     state-machine.ts           chapters, gates, trust, endings
     telemetry.ts               p50/p95 window + JSONL
     dashboard-adapter.ts       payload -> dashboard view models
+    security-access.ts         pure builder for the /judge Security & Access tab
     session-key.ts             browser session key helpers
     session-cookie.ts          HMAC-signed obo_session cookie issue/verify
     auth-guard.ts              route guard for session and PSTN access
     api-rate-limit.ts          in-memory sliding-window limiter
+    twilio-signature.ts        X-Twilio-Signature validation (HMAC-SHA1)
+    twilio-allowlist.ts        /twiml/voice To allowlist and prefix matching
     ending-view.ts             pure ending dossier mapper
   server/
     relay.ts                   WebSocket bridge
@@ -304,17 +318,23 @@ Standalone WebSocket server. Protocol:
 - `GET /?judge=1`: issues a 308 permanent redirect to `/judge` and preserves
   `session`/`key` for old links.
 - `/lab/*`: internal design experiments, `noindex`, excluded from the product.
-- `POST /twiml/voice`: returns `text/xml` TwiML with operator pre-roll, CC0
-  ringback `<Play>`, and `<ConversationRelay>` using the session's chapter
-  config. Query `session` optional. Every `&` must be `&amp;`.
-- `POST /twiml/after`: returns fallback `<Connect>` with `ttsProvider="Google"`.
+- `POST /twiml/voice`: validates `X-Twilio-Signature` when configured, then the
+  `To` allowlist, before any session write. Returns `403` on a bad signature and a
+  spoken rejection plus hangup on a disallowed `To`. On success returns
+  `text/xml` TwiML with operator pre-roll, CC0 ringback `<Play>`, and
+  `<ConversationRelay>` using the session's chapter config. Query `session`
+  optional. Every `&` must be `&amp;`.
+- `POST /twiml/after`: validates the same signature, then returns the fallback
+  `<Connect>` with `ttsProvider="Google"`.
 - `GET /api/twilio/token`: mints a Voice grant for `client:web_<uuid>`. Requires
   the `obo_session` cookie and is limited to 20/min. Returns `501` with a JSON
   explanation when Twilio is not configured.
 - `GET /api/twilio/pstn`: reports `provisioned` with the E.164 number and display
   form, or `unprovisioned`. Never returns account credentials or `JUDGE_PIN`.
 - `POST /api/session/bootstrap`: issues or refreshes the signed HttpOnly
-  `obo_session` cookie bound to `client:web_<uuid>`. Public, no login.
+  `obo_session` cookie bound to `client:web_<uuid>`. Public, no login. Accepts an
+  optional `{ sessionKey }` for an existing browser key and returns
+  `{ sessionKey }`.
 - `POST /api/session/reset`: body `{ sessionKey }`, wipes the session and
   returns `{ ok: true, session }`. Requires the matching `obo_session` cookie and
   is limited to 10/min.
@@ -337,7 +357,8 @@ Standalone WebSocket server. Protocol:
   matching `obo_session` cookie.
 - `POST /api/judge/unlock`: body `{ key }`. Validates `JUDGE_ACCESS_KEY`
   (fallback `JUDGE_PIN`) with `timingSafeEqual`, sets `obo_judge`, and is
-  limited to 5/min.
+  limited to 5/min. Returns `503 JUDGE_KEY_NOT_CONFIGURED` when no judge key is
+  set and `403 INVALID_JUDGE_KEY` for a wrong key.
 - `POST /api/judge/lock`: clears `obo_judge`.
 - `POST /api/judge/callback`: body `{ sessionKey }`; places a Twilio call to
   `client:web_<uuid>`. Requires `JUDGE_PIN` header when configured.
@@ -365,6 +386,15 @@ sliding window is exceeded. See 4.16 and 4.17.
 - The bottom rail exports a labeled JSON artifact for judges. The canonical text
   export remains `/api/session/transcript`, and the ending dossier offers the
   `.txt` download.
+- A `Security & Access` tab renders the security view model:
+  `src/components/security/SecurityAccessView.tsx` consumes
+  `SecurityAccessData` built by `buildSecurityAccessData` in
+  `src/lib/security-access.ts`. The tab shows session integrity (signed
+  `obo_session` and `obo_judge` state), rate-limit policy, PSTN unlock/lock
+  controls, the public browser session, client-observed audit events, and an
+  enforced-endpoint matrix. The builder maps real `/api/judge/session`, unlock,
+  and lock responses into that view model; it never reports an unlock or a limit
+  that the server did not confirm.
 
 ### 4.11 Call module and data flow
 
@@ -475,11 +505,15 @@ Behavioral contract. Exact export names are set by the implementation.
 - `src/lib/session-cookie.ts` owns the cookie format and crypto. It signs a
   `client:web_<uuid>` key with HMAC-SHA256 using `SESSION_COOKIE_SECRET`, produces
   the `Set-Cookie` value for `obo_session`, and verifies an inbound cookie,
-  returning the bound key or null. It also produces and clears `obo_judge`.
+  returning the bound key or null. It also produces and clears `obo_judge`. Both
+  cookies are HttpOnly, SameSite=Lax, Path=/, have a 30 day max age, and are
+  Secure when `PUBLIC_BASE_URL` is HTTPS.
 - `src/lib/auth-guard.ts` is the route guard. It reads the cookie from the
   request, resolves the requested key from the query or body, and returns one of:
-  allowed, `401` (cookie missing, invalid, or expired), `403` (key outside the
-  binding, or a PSTN E.164 key without `obo_judge`).
+  allowed, `401 SESSION_REQUIRED` (cookie missing, invalid, or expired), `403
+  JUDGE_REQUIRED` (key outside the binding, or a PSTN E.164 key without judge
+  access). Judge access is a valid `obo_judge` cookie or a valid `x-judge-pin`
+  header.
 - `src/lib/api-rate-limit.ts` is the sliding-window limiter. It is keyed by IP
   and, when present, the signed session, holds counters in process memory, and
   returns the `retryAfterSeconds` value the route puts in the 429 body and
@@ -492,24 +526,69 @@ Behavioral contract. Exact export names are set by the implementation.
 
 | Status | Condition | Response |
 | --- | --- | --- |
-| 401 | Session cookie missing, invalid, or expired on a guarded route | JSON error, no session data |
-| 403 | Requested key is outside the cookie binding; PSTN E.164 key without `obo_judge`; wrong unlock key | JSON error, no session data |
+| 401 | Session cookie missing, invalid, or expired on a guarded route | `{ "error": "SESSION_REQUIRED", "message": ... }` |
+| 403 | Requested key is outside the cookie binding; PSTN E.164 key without judge access; wrong unlock key | `{ "error": "JUDGE_REQUIRED" }` or `{ "error": "INVALID_JUDGE_KEY" }` |
 | 429 | Sliding-window limit exceeded | `{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` plus `Retry-After` |
+| 503 | Unlock attempted with no judge key configured | `{ "error": "JUDGE_KEY_NOT_CONFIGURED" }` |
 
 Guarded routes: `/api/session/live`, `/summary`, `/dossier`, `/transcript`,
 `/reset`, `/api/simulate/turn`, `/api/twilio/token`, `/api/judge/session`, and
 `/api/judge/seed`. `/api/session/bootstrap` is public and issues the cookie.
 `/api/judge/unlock` and `/api/judge/lock` are the judge cookie pair.
 
+The TwiML routes are outside this session contract. They return `403` for a
+missing or invalid `X-Twilio-Signature` when validation is active, and
+`/twiml/voice` returns a 200 TwiML `<Say>` plus `<Hangup>` for a disallowed `To`.
+
 ### 4.17 Cookie contract
 
 | Cookie | Bound to | Flags | Set by | Cleared by |
 | --- | --- | --- | --- | --- |
-| `obo_session` | `client:web_<uuid>` | HttpOnly, SameSite=Lax, Path=/, Secure over HTTPS, HMAC-SHA256 | `POST /api/session/bootstrap` | Expiry, bootstrap, or secret rotation |
-| `obo_judge` | Judge unlock | HttpOnly, SameSite=Lax, Path=/, Secure over HTTPS | `POST /api/judge/unlock` | `POST /api/judge/lock` or expiry |
+| `obo_session` | `client:web_<uuid>` | HttpOnly, SameSite=Lax, Path=/, 30 day max age, Secure when `PUBLIC_BASE_URL` is HTTPS, HMAC-SHA256 | `POST /api/session/bootstrap` | Expiry, bootstrap, or secret rotation |
+| `obo_judge` | Judge unlock | HttpOnly, SameSite=Lax, Path=/, 30 day max age, Secure when `PUBLIC_BASE_URL` is HTTPS | `POST /api/judge/unlock` | `POST /api/judge/lock` or expiry |
 
 Neither cookie is readable by page scripts. `obo_session` does not grant access to
 another browser key, and neither cookie grants Twilio credentials.
+
+### 4.18 TwiML hardening modules and validation order
+
+Behavioral contract. Exact export names are set by the implementation.
+
+- `src/lib/twilio-signature.ts` recomputes the Twilio signature. Input is the
+  full request URL, the POST params, and `TWILIO_AUTH_TOKEN`. It sorts params by
+  name, concatenates `name + value` with no separator, computes HMAC-SHA1, and
+  compares the Base64 digest with `X-Twilio-Signature` using `crypto.timingSafeEqual`.
+  It returns a boolean and never throws on a missing header. Validation is
+  skipped when `TWILIO_AUTH_TOKEN` is empty or `TWILIO_VALIDATE_SIGNATURE=0`.
+- `src/lib/twilio-allowlist.ts` decides whether a `To` value is allowed. It
+  accepts `client:web_...` identities, the configured `TWILIO_PHONE_NUMBER`, and
+  an E.164 number whose prefix is in `TWILIO_ALLOWED_TO_PREFIXES` (default
+  `+1,+44,+61,+65,+62`). It returns an allow or reject decision plus the reason
+  for a log line.
+- `/twiml/voice` order: read the raw body once, validate the signature, evaluate
+  the allowlist, then `getOrCreateSession`, then render TwiML. A bad signature
+  returns `403`; a disallowed `To` returns a `<Say>` plus `<Hangup>` response.
+  Neither path writes a session or starts a ConversationRelay.
+- `/twiml/after` order: read the raw body once, validate the signature, then
+  resolve the session and render the fallback `<Connect>`. A bad signature
+  returns `403`.
+- Both routes keep the raw body available for signature computation and for the
+  existing `From` lookup. Do not parse the body twice in a way that changes the
+  parameter order or drops repeated values.
+
+### 4.19 Security & Access tab modules
+
+- `src/lib/security-access.ts` exposes `buildSecurityAccessData`. It is a pure
+  builder over the current session, access status, judge state, rate-limit
+  policy, audit log, and endpoint matrix. It does not fetch or mutate.
+- `src/components/security/SecurityAccessView.tsx` is the presentational tab. It
+  renders session integrity, policy, unlock and lock controls, the browser
+  session, client-observed events, and the endpoint matrix.
+- `src/components/dashboard/JudgeDashboardPage.tsx` owns the tab switch, calls the
+  builder with the live dashboard state, and passes real unlock and lock handlers
+  into the view. A failed unlock renders as failed.
+- `src/components/security/security.types.ts` holds `SecurityAccessData` and its
+  row types. Keep the builder and the view on the same contract.
 
 ## 5. Design system rules
 
@@ -528,6 +607,11 @@ another browser key, and neither cookie grants Twilio credentials.
 ## 6. Environment
 
 See `.env.example`. `SIMULATION_MODE=1` makes every provider optional.
+`SESSION_COOKIE_SECRET` signs the session and judge cookies and is required in
+production; the development fallback is insecure. `JUDGE_ACCESS_KEY` gates PSTN
+session inspection and falls back to `JUDGE_PIN`. `TWILIO_VALIDATE_SIGNATURE=1`
+turns on webhook signature checks; the check still requires `TWILIO_AUTH_TOKEN`
+to run. `TWILIO_ALLOWED_TO_PREFIXES` defaults to `+1,+44,+61,+65,+62`.
 
 ## 7. Definition of done for this scaffold
 
@@ -536,6 +620,9 @@ See `.env.example`. `SIMULATION_MODE=1` makes every provider optional.
   `/about` and `/?judge=1` return permanent redirects.
 - `/api/session/live` and `/api/session/summary` return 404 for an unknown key
   and never create a session.
+- With a configured `TWILIO_AUTH_TOKEN`, an unsigned `/twiml/voice` or
+  `/twiml/after` returns 403 and creates no session; a disallowed `To` returns a
+  spoken rejection and hangup.
 - `/api/session/live` and `/api/session/reset` return 401 without `obo_session`,
   403 for a mismatched key or a PSTN key without `obo_judge`, and 429 with
   `Retry-After` when a limit is exceeded.

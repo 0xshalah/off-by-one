@@ -1,7 +1,7 @@
 # Twilio Setup Runbook - Off by One
 
-**Status:** Operator runbook, v0.1
-**Last updated:** 2026-12-12
+**Status:** Operator runbook, v0.2
+**Last updated:** 2026-12-13
 **Owner:** Telephony lead (placeholder: `<name>`)
 **Scope:** Twilio number, TwiML App, Conversation Relay, voice selection, geo
 permissions, billing guards, and end-to-end verification for the Twilio Voice AI
@@ -22,7 +22,7 @@ a deployed URL. Replace every `<placeholder>` during setup.
 | planned | Not built yet. A TODO must close before the item can be claimed in the demo, README, or Devpost. |
 | blocked | Cannot be completed until a dependency ships or a live account exists. |
 
-As of 2026-12-12:
+As of 2026-12-13:
 
 - No live Twilio call has been placed end to end (gap G1 in `docs/ROADMAP.md`).
 - No PSTN number has been provisioned (gap G4).
@@ -42,6 +42,14 @@ As of 2026-12-12:
 - Viewing a PSTN session in `/judge` now requires `POST /api/judge/unlock` with
   `JUDGE_ACCESS_KEY` (fallback `JUDGE_PIN`). Browser sessions use their own signed
   cookie and need no key. This does not change the number or the modal.
+- `/twiml/voice` and `/twiml/after` validate `X-Twilio-Signature` when
+  `TWILIO_AUTH_TOKEN` is set. A missing or invalid signature returns 403 and
+  creates no session. Local unsigned requests are skipped only when no auth token
+  is configured.
+- `/twiml/voice` applies a `To` allowlist: `client:web_` browser identities,
+  `TWILIO_PHONE_NUMBER` for inbound, and E.164 prefixes from
+  `TWILIO_ALLOWED_TO_PREFIXES` (default `+1,+44,+61,+65,+62`). A disallowed
+  destination gets a short spoken rejection and hangup.
 
 ---
 
@@ -130,7 +138,10 @@ what makes an outbound browser call land on `/twiml/voice`.
 **What the browser leg sends.** An outbound browser call sends
 `From=client:web_<uuid>`. The TwiML route uses that value as the session key, so
 browser memory stays with the browser UUID. A browser callback created by
-`/api/judge/callback` adds `?session=client:web_<uuid>` explicitly.
+`/api/judge/callback` adds `?session=client:web_<uuid>` explicitly. The `To`
+value must be a `client:web_` identity, `TWILIO_PHONE_NUMBER`, or a prefix in
+`TWILIO_ALLOWED_TO_PREFIXES`; otherwise `/twiml/voice` returns a spoken rejection
+and hangs up.
 
 ---
 
@@ -177,6 +188,8 @@ only.
 | `TWILIO_API_SECRET` | key secret | Voice access token | implemented |
 | `TWILIO_TWIML_APP_SID` | `AP...` | Voice grant `outgoingApplicationSid` | implemented |
 | `TWILIO_PHONE_NUMBER` | `<+1XXXXXXXXXX>` | caller ID for callbacks, PSTN entry | implemented |
+| `TWILIO_VALIDATE_SIGNATURE` | `1` (default) | skip is implicit when `TWILIO_AUTH_TOKEN` is empty; `0` disables the check explicitly | implemented |
+| `TWILIO_ALLOWED_TO_PREFIXES` | `+1,+44,+61,+65,+62` | `/twiml/voice` `To` allowlist; US/CA, GB, AU, SG, ID | implemented |
 | `TWILIO_VOICE_ID` | `<elevenlabs-voice-id>` | Conversation Relay `voice` attribute | implemented |
 | `TTS_PROVIDER` | `ElevenLabs` | Conversation Relay `ttsProvider` | implemented |
 | `STT_PROVIDER` | `Deepgram` | documentation only today; the TwiML hardcodes `Deepgram` | implemented (hardcoded) |
@@ -204,6 +217,14 @@ Notes:
 
 After changing any secret, redeploy or restart both the Next.js process and the
 relay so `loadConfig()` observes the new values.
+
+`TWILIO_VALIDATE_SIGNATURE=1` is the default and requires `TWILIO_AUTH_TOKEN` to
+actually run. Set both in production. If `TWILIO_AUTH_TOKEN` is empty, the
+webhooks skip signature validation so local unsigned curl requests still work;
+that is a development convenience, not a production state. `TWILIO_ALLOWED_TO_PREFIXES`
+is a comma-separated list of E.164 country prefixes. Keep it aligned with the
+Twilio geo permissions in section 8. A prefix here does not grant geo permission
+by itself; both layers must allow the destination.
 
 `SESSION_COOKIE_SECRET` is not a Twilio credential, but the deployment is not
 finished without it. Use a long random value and rotate it if it leaks; rotation
@@ -283,6 +304,55 @@ PRD section 6.1 requires schema verification during the spine sprint
 **Status:** planned verification. Do not add them to production XML until the
 Twilio Conversation Relay schema confirms the exact names and accepted values. A
 wrong attribute can cause a TwiML error that drops the call.
+
+## 6.1 Webhook authenticity and the To allowlist
+
+Both TwiML routes now check `X-Twilio-Signature` before any session write:
+
+1. Twilio signs the exact public URL Twilio was configured with
+   (`PUBLIC_BASE_URL` plus the route path and query string) plus every POST
+   parameter, sorted by name, concatenated as `name + value`, with HMAC-SHA1
+   using `TWILIO_AUTH_TOKEN`.
+2. `/twiml/voice` and `/twiml/after` recompute that digest and compare it with
+   `crypto.timingSafeEqual`.
+3. A missing or invalid signature returns HTTP `403`. No session row is created
+   and no TwiML is returned.
+4. Validation runs only when `TWILIO_AUTH_TOKEN` is set. When it is empty, the
+   route logs no failure and serves unsigned requests, which is how local curl
+   smoke tests work. `TWILIO_VALIDATE_SIGNATURE=0` disables the check explicitly.
+
+This means a real Twilio request must carry a valid signature once the auth token
+is configured. A local `curl -X POST /twiml/voice` without a signature works only
+while the auth token is empty, and it returns `403` on a deployed instance with
+the token set. That is expected, not a regression.
+
+`/twiml/voice` then applies the `To` allowlist:
+
+| `To` value | Decision |
+| --- | --- |
+| `client:web_...` | Allowed. The browser Voice SDK identity. |
+| `TWILIO_PHONE_NUMBER` in E.164 | Allowed. Inbound call to the project number. |
+| E.164 with a prefix in `TWILIO_ALLOWED_TO_PREFIXES` | Allowed. Default `+1,+44,+61,+65,+62`. |
+| Anything else, including a blocked country or a short code | Rejected with a short `<Say>` and `<Hangup>`; no session, no ConversationRelay. |
+
+Validation order is signature, then allowlist, then session lookup and creation,
+then TwiML. A rejected request never writes a session.
+
+**Test a disallowed destination.** With the app running and `TWILIO_AUTH_TOKEN`
+set, a correctly signed request is hard to hand-craft. Use one of these instead:
+
+1. Unit or route test: call the `/twiml/voice` handler with a test auth token and
+   a signed body whose `To` is `+999...`, then assert the response is TwiML with
+   `<Say>` and `<Hangup>`, and assert no session row was created.
+2. Twilio test call: open the TwiML App in Console, use "Call" with
+   `To=+999...` only on a test account, and confirm the caller hears the short
+   rejection instead of Mira.
+3. Development only: set `TWILIO_AUTH_TOKEN` empty so the signature check is
+   skipped, then `curl -X POST ".../twiml/voice" -d "From=client:web_test&To=+999..."`.
+   Confirm the rejection TwiML. Re-set the token before any real test.
+
+Do not set `TWILIO_VALIDATE_SIGNATURE=0` in production to make a curl test pass.
+Use a signed request or a route test.
 
 ---
 
@@ -396,7 +466,10 @@ Acceptance for either voice:
 
 Why these six: the PRD names US, CA, GB, AU, SG, and ID for judge access and
 anti-fraud. The list is intentionally short. A wider list raises toll-fraud risk
-without helping the submission.
+without helping the submission. `TWILIO_ALLOWED_TO_PREFIXES` mirrors this list as
+`+1,+44,+61,+65,+62`. Keep the two in sync: the app allowlist rejects a `To`
+before TwiML, and Twilio geo permissions still block a destination that the app
+allows if the console list is narrower.
 
 **PIN-gated PSTN callback context.** The PIN is an abuse speed bump, not strong
 authentication. It is shared with judges in the Devpost testing instructions, so
@@ -480,6 +553,8 @@ call SID is not evidence.
 | V9 | 20 clean calls | Run 20 consecutive calls across both access paths. | No unrecovered crash, p95 under the target, all three endings reachable. | blocked |
 | V10 | PSTN status modal | Open `https://<app-domain>/call`, press `Call by Phone`. | The `#call-pstn` modal calls `GET /api/twilio/pstn`. `unprovisioned` shows no number and no QR; `provisioned` shows the real E.164 number and display form. | implemented; status depends on deployment config |
 | V11 | Judge unlock for PSTN inspection | Request a PSTN key in `/judge` before unlock; then `POST /api/judge/unlock` with the key; then `POST /api/judge/lock`. | `403` before unlock, `200` after, `403` again after lock. A wrong key returns `403`, and the unlock route is limited to 5/min. | implemented, needs live proof |
+| V12 | Unsigned TwiML rejected | With `TWILIO_AUTH_TOKEN` set, `curl -i -X POST https://<app-domain>/twiml/voice -d "From=client:web_test&To=+1XXXXXXXXXX"` and repeat on `/twiml/after`. | `403`, no session created, no TwiML body. A correctly signed Twilio call still reaches Mira. | implemented, needs live proof |
+| V13 | Disallowed To rejected | Call `/twiml/voice` with a valid signature and `To=+999...`, or run the route test in 6.1. | TwiML with a short `<Say>` and `<Hangup>`; no session and no `<ConversationRelay>`. The dialer hears the rejection, not Mira. | implemented, needs live proof |
 
 ### V4 detail: what is actually built
 
@@ -539,8 +614,10 @@ curl -i -X POST https://<app-domain>/api/judge/unlock \
 
 - A valid `JUDGE_ACCESS_KEY` (or `JUDGE_PIN` fallback) sets the HttpOnly
   `obo_judge` cookie.
-- A wrong or missing key returns `403`. If neither variable is configured, the
-  route must refuse rather than open access.
+- A wrong key returns `403 INVALID_JUDGE_KEY`. If neither variable is configured,
+  the route returns `503 JUDGE_KEY_NOT_CONFIGURED` rather than opening access.
+- Scripts and the curl checks can also send a valid `x-judge-pin` header instead
+  of the cookie. Treat that header value as the same credential.
 - The route is limited to 5 requests per minute; a burst returns `429` with
   `Retry-After`.
 - `POST /api/judge/lock` clears the cookie. Read the PSTN session again to confirm
@@ -556,9 +633,8 @@ Known gaps:
 - No Judge dashboard field for outbound PSTN callback mode. Use curl.
 - No global 50 calls per day cap; only the 20 outbound per day cap.
 - The `x-judge-mode: 1` header is trusted for the shorter window. Set a PIN.
-- No Twilio `X-Twilio-Signature` validation on the callback route or TwiML.
-- Browser-originated calls through the minted token are not restricted to the
-  project number. See `docs/SECURITY.md` T1.
+- TwiML signature validation is implemented for a configured `TWILIO_AUTH_TOKEN`; it is skipped when the token is empty, which must not happen in production.
+- The `To` allowlist is implemented, but the token bootstrap is still open and the API limiter is in-memory. A caller can still mint a token and call an allowed prefix. See `docs/SECURITY.md` T1.
 - The API limiter is in-memory per Next process. It resets on restart and is not
   shared with the relay; the 20/min token limit and the 5/min unlock limit are
   speed bumps, not durable caps.
@@ -571,8 +647,8 @@ Known gaps:
 
 | Symptom | Likely cause | Check | Fix |
 | --- | --- | --- | --- |
-| Caller hears "an application error has occurred" | Invalid TwiML, wrong content type, or a 500 from `/twiml/voice` | Twilio Console > Monitor > Debugger, latest error; then `curl -i -X POST https://<app-domain>/twiml/voice` | Fix the route error. The response must be `text/xml`, 200, and well formed. Check every `&` is `&amp;`. |
-| Twilio Debugger shows a webhook 404 or 502 | The app is down, the URL is wrong, or TLS is invalid | `curl -i -X POST https://<app-domain>/twiml/voice`; check the deployed host and certificate | Correct `PUBLIC_BASE_URL`, redeploy, recheck the number and TwiML App URLs. |
+| Caller hears "an application error has occurred" | Invalid TwiML, wrong content type, or a 500 from `/twiml/voice` | Twilio Console > Monitor > Debugger, latest error; then test the route locally with `TWILIO_VALIDATE_SIGNATURE=0` or a signed request. An unsigned curl returns `403` when `TWILIO_AUTH_TOKEN` is set, which is expected. | Fix the route error. The response to a valid Twilio request must be `text/xml`, 200, and well formed. Check every `&` is `&amp;`. |
+| Twilio Debugger shows a webhook 404 or 502 | The app is down, the URL is wrong, or TLS is invalid | Check the deployed host and certificate; use a correctly signed request or a local run with `TWILIO_VALIDATE_SIGNATURE=0`. An unsigned curl returns `403` when the token is set. | Correct `PUBLIC_BASE_URL`, redeploy, recheck the number and TwiML App URLs. |
 | Call connects, then total silence | Conversation Relay cannot open the WebSocket | Twilio Debugger for a Conversation Relay or WebSocket error; `npx wscat -c "wss://<app-domain>/ws?session=test"`; relay logs should show `connected` and `setup session=` | Confirm `RELAY_WS_URL=wss://<app-domain>/ws`, the Caddy `/ws` route, and that the relay process is running. A mixed `http` and `https` origin will fail. |
 | `501 twilio_not_configured` on the token route | One of the six required Twilio variables is empty, or the process was not restarted | Compare the hosting secrets with section 5; restart Next and the relay | Set the missing value and redeploy. |
 | `400 invalid_identity` on the token route | The browser identity does not match `web_[A-Za-z0-9_-]{6,64}` | Inspect `GET /api/twilio/token?identity=...` in the browser network tab | Regenerate the UUID with the helper in `src/lib/session-key.ts`; do not pass an E.164 number to the browser token route. |

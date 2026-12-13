@@ -313,8 +313,8 @@ the panel payload.
 - Browser session reads and writes require that cookie: `/api/session/live`,
   `/summary`, `/dossier`, `/transcript`, `/reset`, `/api/simulate/turn`,
   `/api/twilio/token`, `/api/judge/session`, and `/api/judge/seed`.
-- PSTN E.164 keys (`+1...`, `+62...`) return `403` unless a valid `obo_judge`
-  cookie is present.
+- PSTN E.164 keys (`+1...`, `+62...`) return `403` unless judge access is present:
+  a valid `obo_judge` cookie or a valid `x-judge-pin` header for scripts.
 - `POST /api/judge/unlock` takes `{key}`, validates `JUDGE_ACCESS_KEY` (fallback
   `JUDGE_PIN`) with `timingSafeEqual`, and sets `obo_judge`.
   `POST /api/judge/lock` clears it.
@@ -336,12 +336,18 @@ need a separate judge gate instead of a browser binding.
   insecure and must never be deployed.
 - Rotating the secret invalidates every issued cookie. That is the incident lever,
   and it signs out every browser.
-- Cookies are stateless, so there is no per-session revocation list.
+- Cookies are stateless, so there is no per-session revocation list. Both have a
+  30 day max age and are `Secure` only when `PUBLIC_BASE_URL` is HTTPS.
+- The auth guard also accepts `x-judge-pin` as judge access for scripts. That
+  makes the judge key itself a credential even without the unlock cookie.
 - The judge cookie is not an account. It unlocks PSTN inspection, not the callback
   endpoint, which keeps its own PIN check.
 - The signed cookie is not a login wall and must not be described as one. It also
   does not stop a caller from bootstrapping many browser keys; D17 covers the
   request-rate side.
+- Bootstrap signs a caller-supplied `client:web_<uuid>` key so older clients keep
+  working. A leaked browser key can still be exchanged for a cookie; the cookie
+  blocks casual cross-site and URL replay, not key theft.
 
 ---
 
@@ -382,6 +388,97 @@ not reset a spend guard; a request burst after a restart is less costly.
   beyond one process or if restarts become frequent.
 - Tests should assert the `429` status, the JSON shape, and the `Retry-After`
   header, not just that a request eventually fails.
+
+---
+
+## D18 - TwiML signature validation and a To allowlist
+
+**Decision.** Treat the TwiML webhooks as untrusted input until two checks pass.
+
+- `/twiml/voice` and `/twiml/after` validate `X-Twilio-Signature` when
+  `TWILIO_AUTH_TOKEN` is configured. The digest is HMAC-SHA1 over the full request
+  URL followed by every POST parameter, sorted by name, concatenated as
+  `name + value`, using the auth token as the key.
+- A missing or invalid signature returns `403`. No session row is created and no
+  TwiML is returned. `TWILIO_VALIDATE_SIGNATURE=0` disables the check explicitly.
+  With no `TWILIO_AUTH_TOKEN`, unsigned local requests are skipped.
+- `/twiml/voice` applies a `To` allowlist after the signature check:
+  `client:web_` identities, the configured `TWILIO_PHONE_NUMBER`, and E.164
+  prefixes in `TWILIO_ALLOWED_TO_PREFIXES` (default `+1,+44,+61,+65,+62` for
+  US/CA, GB, AU, SG, ID). Anything else gets a short `<Say>` and `<Hangup>`.
+- Validation order is signature, allowlist, then session lookup/creation, then
+  TwiML.
+
+**Context.** The token route already required a signed `obo_session` cookie and
+had a 20/min limiter (D16, D17). Those controls raise the cost of minting but do
+not bound the destination. A caller who bootstrapped a browser session could still
+use the Voice grant to make `/twiml/voice` answer any `To` the TwiML App sent.
+Separately, anyone who knew the webhook URL could POST to it and create junk
+sessions (audit T1 and T8).
+
+**Rationale.** The app already knows the browser identity shape, the project
+number, and the six allowed regions, so a local allowlist is cheap and does not
+need a provider call. Signature validation is the standard Twilio webhook
+authenticity check and reuses the auth token that is already required for REST
+calls. Putting both checks before `getOrCreateSession` means a rejected request
+cannot pollute the memory graph, which is the actual harm in T8.
+
+**Consequences.**
+- A production deployment must set `TWILIO_AUTH_TOKEN`; otherwise the signature
+  check is silently skipped, which weakens the webhook. The token is already
+  required for the callback route.
+- `TWILIO_ALLOWED_TO_PREFIXES` and the Twilio Console geo list are two layers.
+  Keep them in sync; the app rejects first, and the console can still reject a
+  destination the app allowed.
+- A real inbound call from a country outside the prefix list is rejected by the
+  app even if Twilio geo would allow it. That is intentional for the six-region
+  judge plan, and it must be updated deliberately if the plan changes.
+- Local curl smoke tests without a signature work only while the auth token is
+  empty. Documented in `docs/TWILIO_SETUP.md` section 6.1.
+- The residual risk moves from destination control to token minting: bootstrap is
+  open, the API limiter is in-memory, and there is no global 50/day cap.
+- Resolves audit T8 and the `To` portion of T1. T1 stays open for bootstrap and
+  limiter durability.
+
+---
+
+## D19 - Security & Access tab on the judge dashboard
+
+**Decision.** Add a `Security & Access` tab to `/judge` that shows the current
+security posture from real route responses and stored state:
+
+- session integrity: whether the signed `obo_session` cookie is valid and whether
+  `obo_judge` is present;
+- rate-limit policy: the four API windows and the durable callback limits, with
+  the in-memory caveat stated;
+- PSTN unlock and lock controls, using the existing `/api/judge/unlock` and
+  `/api/judge/lock` routes;
+- the public browser session, including the masked key and bearer type;
+- client-observed audit events, meaning events the browser actually saw, not
+  synthesized entries;
+- an enforced-endpoint matrix that marks each route as enforced, partial, or
+  planned.
+
+**Context.** The dashboard showed transcript, memory, trust, latency, and relay
+status, but a judge could not see the access layer that the README and security
+document describe. The unlock panel existed only as a gate for a locked PSTN
+session, and the enforced-vs-planned status lived in `docs/SECURITY.md`.
+
+**Rationale.** A security claim is more credible when the running app shows the
+state it enforces. A dedicated tab keeps the call narrative panels uncluttered
+while giving a technical judge one place to check the cookie, the unlock, the
+limits, and the endpoint matrix. Reading real route results keeps the tab honest:
+a failed unlock shows as failed, and the in-memory limiter is labeled as such.
+
+**Consequences.**
+- The tab is read-only except for unlock and lock, which call the existing routes.
+  It does not add a new authentication path or a second cookie.
+- The enforced-endpoint matrix is derived from the same policy used by
+  `docs/SECURITY.md`. If a route changes, both must change together.
+- The tab must not claim a durable limiter or a global 50/day cap. Those remain
+  planned and are shown as partial or planned.
+- No live browser or PSTN proof is recorded for the tab yet; status is code and
+  contract status until the Devpost test steps run on the deployment.
 
 ---
 

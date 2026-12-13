@@ -94,8 +94,12 @@ fly secrets set --app off-by-one \
   TWILIO_TWIML_APP_SID=APxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
   TWILIO_PHONE_NUMBER=+15551234567 \
   TWILIO_VOICE_ID=<elevenlabs-voice-id-or-twilio-voice-name> \
+  TWILIO_VALIDATE_SIGNATURE=1 \
+  TWILIO_ALLOWED_TO_PREFIXES=+1,+44,+61,+65,+62 \
   GEMINI_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
   OPENAI_API_KEY=<your-openai-key> \
+  SESSION_COOKIE_SECRET=<long-random-value> \
+  JUDGE_ACCESS_KEY=<judge-key> \
   JUDGE_PIN=<six-digit-pin> \
   PUBLIC_BASE_URL=https://off-by-one.fly.dev \
   RELAY_WS_URL=wss://off-by-one.fly.dev/ws \
@@ -113,6 +117,19 @@ Notes:
 - `TWILIO_TWIML_APP_SID` is the TwiML app used by browser calls. Its Voice URL
   should also be `https://off-by-one.fly.dev/twiml/voice`.
 - `JUDGE_PIN` gates outbound PSTN callbacks. Set it before the app is public.
+- `JUDGE_ACCESS_KEY` gates PSTN session inspection. It falls back to `JUDGE_PIN`
+  when empty; set both if you want independent rotation.
+- `SESSION_COOKIE_SECRET` signs the `obo_session` and `obo_judge` cookies. Use a
+  long random value. The development fallback is public and insecure. Rotating
+  this secret invalidates every issued cookie.
+- `PUBLIC_BASE_URL` must be the HTTPS origin for cookies to receive the `Secure`
+  flag.
+- `TWILIO_VALIDATE_SIGNATURE=1` requires a valid `X-Twilio-Signature` on
+  `/twiml/voice` and `/twiml/after` whenever `TWILIO_AUTH_TOKEN` is set. Invalid
+  or missing signatures return `403`. Set it to `0` only for local debugging.
+- `TWILIO_ALLOWED_TO_PREFIXES` is the comma-separated E.164 prefix allowlist for
+  outbound `To` values. Defaults to `+1,+44,+61,+65,+62` (US/CA, GB, AU, SG, ID).
+  Keep it in sync with the Twilio geo permissions.
 
 Verify without printing values:
 

@@ -3,36 +3,60 @@
  *
  * Returns the operator pre-roll, a CC0 ringback, and the Conversation Relay
  * handoff for a chapter. GET is accepted for Twilio console smoke tests.
+ *
+ * When `TWILIO_AUTH_TOKEN` is set and `TWILIO_VALIDATE_SIGNATURE` is not 0,
+ * the request must carry a valid `X-Twilio-Signature`. The `To` value is always
+ * checked against the allowlist. A rejected call gets a spoken line and a
+ * hangup: no session is created and no relay URL is handed back.
  */
 
 import { getOrCreateSession } from "../../../lib/db";
-import { loadConfig, publicBaseUrl, relayWsUrl } from "../../../lib/config";
+import {
+  loadConfig,
+  publicBaseUrl,
+  relayWsUrl,
+  type AppConfig,
+} from "../../../lib/config";
+import { isAllowedTo, type ToDecision } from "../../../lib/twilio-allowlist";
+import { validateTwilioSignature } from "../../../lib/twilio-signature";
 import { openingLine } from "../../../server/prompts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type UnknownRecord = Record<string, unknown>;
+const FALLBACK_ALLOWED_TO_PREFIXES = ["+1", "+44", "+61", "+65", "+62"];
 
-function readConfig(): UnknownRecord {
+const REJECTION_XML = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  "<Response>",
+  '<Say voice="Polly.Matthew-Neural">This line cannot place that call.</Say>',
+  "<Hangup/>",
+  "</Response>",
+].join("");
+
+function readConfig(): AppConfig | null {
   try {
-    const cfg: unknown = loadConfig();
-    return typeof cfg === "object" && cfg !== null ? (cfg as UnknownRecord) : {};
+    return loadConfig();
   } catch {
-    return {};
+    return null;
   }
 }
 
-function setting(configNames: string[], fallback: string): string {
-  const cfg = readConfig();
+function setting(
+  config: AppConfig | null,
+  configNames: string[],
+  fallback: string,
+): string {
+  if (!config) return fallback;
+  const root: unknown = config;
   for (const name of configNames) {
-    let current: unknown = cfg;
+    let current: unknown = root;
     for (const part of name.split(".")) {
       if (typeof current !== "object" || current === null) {
         current = undefined;
         break;
       }
-      current = (current as UnknownRecord)[part];
+      current = (current as Record<string, unknown>)[part];
     }
     if (typeof current === "string" && current.trim()) return current.trim();
   }
@@ -54,24 +78,119 @@ function wsUrl(sessionKey: string, tier: string): string {
   return `${base}${separator}session=${encodeURIComponent(sessionKey)}&tier=${encodeURIComponent(tier)}`;
 }
 
-async function resolveFrom(request: Request, url: URL): Promise<string> {
-  const fromQuery = url.searchParams.get("From") ?? url.searchParams.get("from");
-  if (fromQuery) return fromQuery;
-  if (request.method !== "POST") return "";
+interface RequestParams {
+  /** Query and form values together, first value wins, for To/From lookups. */
+  all: Record<string, string>;
+  /** Form values only: Twilio signs these on top of the URL. */
+  post: Record<string, string>;
+}
+
+/**
+ * Merge query parameters and the form body, first value wins. Query values
+ * override body values, matching the old `From` behavior. The body is read
+ * exactly once so the signature check and the `From` fallback agree.
+ */
+async function collectParams(
+  request: Request,
+  url: URL,
+): Promise<RequestParams> {
+  const all: Record<string, string> = {};
+  for (const [key, value] of url.searchParams) {
+    if (!(key in all)) all[key] = value;
+  }
+  const post: Record<string, string> = {};
+  if (request.method !== "POST") return { all, post };
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.includes("form")) return "";
+  if (!contentType.includes("form")) return { all, post };
   try {
     const body = await request.formData();
-    const value = body.get("From");
-    return typeof value === "string" ? value : "";
+    for (const [key, value] of body) {
+      if (typeof value !== "string") continue;
+      if (!(key in post)) post[key] = value;
+      if (!(key in all)) all[key] = value;
+    }
   } catch {
-    return "";
+    // A malformed body leaves only the query parameters.
   }
+  return { all, post };
+}
+
+function firstValue(
+  params: Record<string, string>,
+  names: string[],
+): string | null {
+  for (const name of names) {
+    const value = params[name];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return null;
+}
+
+function invalidSignature(): Response {
+  return new Response("Invalid Twilio signature.", {
+    status: 403,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function rejectDestination(): Response {
+  return new Response(REJECTION_XML, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/xml; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-OffByOne-Rejected": "to-not-allowed",
+    },
+  });
+}
+
+function decideTo(
+  to: string | null,
+  config: AppConfig | null,
+  signatureActive: boolean,
+): ToDecision {
+  if (!to) {
+    // A real Twilio webhook always sends To. Accepting a missing value is only
+    // safe for local GET smoke tests, where signature validation is skipped.
+    return signatureActive
+      ? { allowed: false, reason: "to-missing" }
+      : { allowed: true, reason: "validation-inactive" };
+  }
+  return isAllowedTo({
+    to,
+    ownNumber: config?.twilio.phoneNumber ?? "",
+    allowedPrefixes:
+      config?.twilioAllowedToPrefixes ?? FALLBACK_ALLOWED_TO_PREFIXES,
+  });
 }
 
 async function buildTwiml(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const from = await resolveFrom(request, url);
+  const params = await collectParams(request, url);
+  const config = readConfig();
+  const authToken = config?.twilio.authToken ?? "";
+  const signatureActive =
+    Boolean(authToken) && config?.twilioValidateSignature !== false;
+
+  if (signatureActive) {
+    const signedUrl = `${publicBaseUrl()}/twiml/voice${url.search}`;
+    const valid = validateTwilioSignature({
+      authToken,
+      url: signedUrl,
+      params: params.post,
+      signature: request.headers.get("x-twilio-signature"),
+    });
+    if (!valid) return invalidSignature();
+  }
+
+  const to = firstValue(params.all, ["To", "to"]);
+  const decision = decideTo(to, config, signatureActive);
+  if (!decision.allowed) return rejectDestination();
+
+  const from = firstValue(params.all, ["From", "from"]) ?? "";
   const sessionKey =
     url.searchParams.get("session") || from || "client:web_fallback";
   const session = getOrCreateSession(sessionKey.slice(0, 200));
@@ -80,10 +199,12 @@ async function buildTwiml(request: Request): Promise<Response> {
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";
   const interruptSensitivity = session.activeConfig.interruptSensitivity || "low";
   const ttsProvider = setting(
+    config,
     ["ttsProvider", "twilio.ttsProvider"],
     session.activeConfig.ttsProvider || "ElevenLabs",
   );
   const voice = setting(
+    config,
     ["twilio.voiceId", "twilioVoiceId", "voiceId", "twilio.voice"],
     "Polly.Matthew-Neural",
   );

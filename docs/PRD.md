@@ -224,12 +224,14 @@ The dashboard shows:
 
 The call stage exposes the phone access path through the `#call-pstn` modal. It reads `GET /api/twilio/pstn` and reports `provisioned` with the real number or `unprovisioned` with no number and no QR code.
 
-**Session access.** The browser leg uses a signed HttpOnly `obo_session` cookie (HMAC-SHA256) issued by `POST /api/session/bootstrap` and bound to `client:web_<uuid>`. Browser session reads and writes require it. PSTN E.164 keys are rejected with `403` unless a judge unlocks the HttpOnly `obo_judge` cookie through `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (falling back to `JUDGE_PIN`); `POST /api/judge/lock` clears it. There is no login wall: a browser receives its cookie automatically.
+**Session access.** The browser leg uses a signed HttpOnly `obo_session` cookie (HMAC-SHA256) issued by `POST /api/session/bootstrap` and bound to `client:web_<uuid>`. Browser session reads and writes require it. PSTN E.164 keys are rejected with `403` unless a judge unlocks the HttpOnly `obo_judge` cookie through `POST /api/judge/unlock` with `JUDGE_ACCESS_KEY` (falling back to `JUDGE_PIN`); a valid `x-judge-pin` header also counts as judge access for scripts, and `POST /api/judge/lock` clears the cookie. There is no login wall: a browser receives its cookie automatically.
 
 **Mandatory Anti-Fraud Guards:**
 
 * Rate limits: Browser callback max 1/session/min in Judge Mode (1/hour public); PSTN outbound max 1/number/hour; hard cap of **20 outbound callbacks/day total** across browser and PSTN.
 * API rate limits: `/api/twilio/token` 20/min, `/api/simulate/turn` 30/min, `/api/session/reset` 10/min, `/api/judge/unlock` 5/min, keyed by IP and, when present, the signed session. A breach returns `429` with `{ "error": "RATE_LIMITED", "retryAfterSeconds": <n> }` and `Retry-After`. The limiter is in-memory per Next process, resets on restart, and is not shared with the relay; it is a speed bump, not the durable callback ledger.
+* TwiML webhook authenticity: `/twiml/voice` and `/twiml/after` validate the Twilio `X-Twilio-Signature` (HMAC-SHA1 over the full URL plus POST params sorted by name) when `TWILIO_AUTH_TOKEN` is configured, and return `403` with no session on a missing or invalid signature. Validation is skipped only when no auth token is set, or when `TWILIO_VALIDATE_SIGNATURE=0` is set deliberately.
+* TwiML `To` allowlist: `/twiml/voice` accepts `client:web_` browser identities, the configured `TWILIO_PHONE_NUMBER`, and E.164 prefixes from `TWILIO_ALLOWED_TO_PREFIXES` (default `+1,+44,+61,+65,+62`, mapping to US/CA, GB, AU, SG, ID). Any other `To` gets a short spoken rejection and hangup, with no session and no ConversationRelay.
 * Call duration hard cap: **6 minutes** per call. The global **50 calls/day** cap remains planned and is not implemented in code.
 * Twilio Console **Usage Trigger** set at **$15** (webhook alert + auto-throttle to Google Neural2 fallback).
 * No secrets committed to repo (enforced via `.env.example` + pre-commit secret scan).

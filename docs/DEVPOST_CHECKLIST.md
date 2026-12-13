@@ -1,7 +1,7 @@
 # Devpost Submission Checklist - Off by One
 
 **Status:** Submission plan, v0.1
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Event:** Twilio Voice AI Hackathon
 **Track:** Track 2 - The Voice-First NPC
 **Deadline:** 2027-01-25 17:00 PT (2027-01-26 08:00 GMT+7)
@@ -114,6 +114,9 @@ Judge controls:
 - "Reset Memory" starts the current browser session over at Call 1.
 - "Export JSON" downloads the dashboard session artifact. The ending dossier
   offers the canonical `.txt` transcript.
+- The "Security & Access" tab shows session integrity, the rate-limit policy, the
+  PSTN unlock and lock controls, client-observed audit events, and an
+  enforced-endpoint matrix. Use it to confirm the access layer, not just the call.
 
 Session access:
 - A browser gets a signed session cookie automatically. There is no login and no
@@ -122,6 +125,9 @@ Session access:
   POST /api/judge/unlock and the judge key <judge-key>; without that, the session
   read returns 403.
 - API bursts return 429 with a Retry-After header. Wait and retry.
+- The TwiML webhooks validate the Twilio signature when the auth token is set. An
+  unsigned POST returns 403 and creates no session. A browser call to a
+  destination outside the allowlist hears a short rejection and is hung up.
 
 Known limits at submission:
 - The dashboard "Export JSON" is a judge artifact. The ending dossier's
@@ -224,6 +230,7 @@ credibility and matches `README.md`.
 | Five-call arc, gates, trust, endings | Yes, deterministic server code | - |
 | Memory graph and session isolation | Yes, SQLite with WAL | - |
 | Session access | Signed HttpOnly `obo_session`, PSTN judge unlock, 401/403/429 contract | In-memory limiter resets on restart; no login wall |
+| TwiML hardening | Signature check returns 403; `To` allowlist returns a spoken rejection with no session | Skipped only when no `TWILIO_AUTH_TOKEN` is configured |
 | Judge dashboard and reset | Yes | - |
 | Chapter seeding | `POST /api/judge/seed`; API only, no dashboard button | - |
 | Call stage | Real Twilio Voice SDK controller and `/api/session/live` polling | Text simulation fallback under `SIMULATION_MODE=1` or when Twilio is unconfigured |
@@ -331,10 +338,15 @@ PSTN=%2B1XXXXXXXXXX
 | A2 | PSTN key with a browser cookie | Save the `obo_session` cookie from `/call` (devtools Application tab) or from `POST /api/session/bootstrap` into `cookies.txt`, then `curl -i -b cookies.txt "$BASE/api/session/live?key=$PSTN"` | `403`; no PSTN data | not yet run |
 | A3 | Wrong judge key | `curl -i -X POST "$BASE/api/judge/unlock" -H "content-type: application/json" -d '{"key":"wrong"}'` | `403`; no `obo_judge` cookie | not yet run |
 | A4 | Valid judge unlock | Repeat A3 with the real `<judge-key>` and `-c judge.txt` | `200` and `Set-Cookie: obo_judge` with HttpOnly | not yet run |
-| A5 | PSTN read after unlock | `curl -i -b judge.txt "$BASE/api/session/live?key=$PSTN"` | `200` with the PSTN session payload | not yet run |
+| A5 | PSTN read after unlock | Use a PSTN key that already has a session, then `curl -i -b judge.txt "$BASE/api/session/live?key=$PSTN"` | `200` with the PSTN session payload; a key that never called returns 404, not 403 | not yet run |
 | A6 | Lock clears access | `curl -i -b judge.txt -X POST "$BASE/api/judge/lock"`, then repeat A5 | `200` for lock; A5 returns `403` again | not yet run |
 | A7 | Burst returns 429 | Send 31 valid `/api/simulate/turn` requests in one minute with a browser cookie | The request after 30 returns `429`, `{error:"RATE_LIMITED", retryAfterSeconds}`, and `Retry-After` | not yet run |
 | A8 | Rate limit resets on restart | Hit A7, restart the Next process, repeat | Requests are accepted again; this documents the in-memory limitation | not yet run |
+| A9 | Unsigned TwiML 403 | With `TWILIO_AUTH_TOKEN` set, `curl -i -X POST "$BASE/twiml/voice" -d "From=client:web_test&To=+1XXXXXXXXXX"` and repeat on `/twiml/after` | `403`; no session row; no TwiML | not yet run |
+| A10 | Signed TwiML allowed | Place a real browser or PSTN call through the TwiML App | A valid signature reaches the route, Mira answers, and a session is created | not yet run |
+| A11 | Disallowed To rejected | With a valid signature, send `To=+999...` from a route test or a Twilio test call | TwiML with a short `<Say>` and `<Hangup>`; no session and no ConversationRelay | not yet run |
+| A12 | Judge Security tab | Open `/judge`, select `Security & Access`; unlock and lock a PSTN session from the tab | Session integrity, rate-limit policy, audit events, and the endpoint matrix reflect the real responses; no invented success | not yet run |
+| A13 | PSTN unlock from the tab | Enter the judge key in the tab, then lock it | `200` and `obo_judge` set; the PSTN read works; lock clears it and the read returns `403` again | not yet run |
 
 Notes:
 
@@ -343,6 +355,9 @@ Notes:
   judge unlock. Keep the two jars separate so the test proves the PSTN gate.
 - The limiter is in-memory and per Next process. A restart clearing it is the
   expected behavior, not a failed test.
+- An unsigned `/twiml/voice` curl returns 403 on a deployment with
+  `TWILIO_AUTH_TOKEN` set. That is a pass for A9, not a broken route. Use a real
+  Twilio call for the signed path, or a route test with a known auth token.
 - If any status differs, fix the code or downgrade the Devpost wording. Do not
   describe the layer as durable, global, or a login wall.
 
@@ -446,7 +461,7 @@ These must be closed or disclosed in the Devpost description before 2027-01-25.
 | Barge-in timing | Acceptance criterion 5 and the demo caption | 2027-01-18 | QA lead |
 | Reconnect recovery | Acceptance criterion 6 and demo Beat 5 | 2027-01-18, or disclose | App lead |
 | PSTN outbound with PIN and persistent limits | Acceptance criterion 7 | 2027-01-18: verify without PIN, with PIN, after restart | App lead |
-| Browser token destination allowlist | Security claim and toll-fraud risk | 2027-01-18, or disclose | Security lead |
+| Browser token destination allowlist and TwiML signature | Security claim and toll-fraud risk | 2027-01-18: run A9-A11; confirm the allowed prefixes match the console geo list | Security lead |
 | Security access layer verified | Access-control claim (401, 403, 429) | 2027-01-18: run 6.2 A1-A7 on the deployed build | App lead |
 | 30-day purge schedule | Privacy claim | 2027-01-18: run dry run, real purge, verify schedule | App lead |
 | Full transcript export | Judge export claim | 2027-01-18, verify full session | App lead |
