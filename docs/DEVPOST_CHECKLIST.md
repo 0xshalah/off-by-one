@@ -98,7 +98,7 @@ transcript and a labeled judge JSON dossier.
 Open https://<app-domain>/docs for the static system architecture.
 
 2. Phone
-Call +1 <number>. You will hear a 2-second disclosure, then Mira answers.
+Call +1 <number>. You will hear a short operator disclosure, then Mira answers.
 No audio is stored. Standard call rates may apply.
 The in-app "Call by Phone" control opens a modal backed by /api/twilio/pstn. If
 the line is not provisioned at testing time, the modal says so and shows no

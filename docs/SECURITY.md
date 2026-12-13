@@ -301,7 +301,7 @@ See `docs/PRIVACY.md` for the judge-facing version.
 - Implementation status: the purge function and CLI are **implemented** in
   `src/lib/maintenance.ts` and `scripts/purge-old-data.ts`, with tests. The
   deployed schedule is **not configured or verified** yet.
-- The landing page already displays `30-DAY TRANSCRIPT TTL`. That claim is only
+- The landing page displays `30-DAY TEXT POLICY`. That claim is only
   true for turns and events once the scheduled job runs on the deployed volume.
   Treat this as a privacy claim, not copy polish.
 

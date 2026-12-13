@@ -127,7 +127,7 @@ one SQLite file, and gives Fly/Railway a single healthcheck target.
 | --- | --- | --- |
 | W4-1 Provision PSTN number and TwiML app | Twilio console, `docs/TWILIO_SETUP.md` | inbound call reaches `/twiml/voice` |
 | W4-2 Browser outgoing leg via Voice JS SDK | `src/components/CallExperience.tsx` | real browser call connects |
-| W4-3 Browser incoming callback | token route, relay, judge callback | Call 2 rings the browser after 5 seconds |
+| W4-3 Browser incoming callback | token route, relay, judge callback | Call 2 rings the browser immediately |
 | W4-4 PIN-gated PSTN outbound | callback route, `JUDGE_PIN` | wrong PIN rejected; correct PIN places a call |
 | W4-5 Persistent rate limits | new SQLite table or file | 1/session/min and 20/day survive restarts |
 | W4-6 Reconnect recovery | relay + `/twiml/after` | forced drop resumes in character from SQLite |

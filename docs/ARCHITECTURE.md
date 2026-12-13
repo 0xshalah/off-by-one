@@ -408,8 +408,10 @@ There is no five-call history table. `sessions` is one row per session key, and
 - `PstnDialInModal.tsx` renders through a portal, fetches `/api/twilio/pstn`
   when it opens, traps focus, closes on Escape, restores focus and body scroll,
   and remains scrollable on mobile.
-- The modal shows `PSTN LINE PROVISIONED` with the real number and display form,
-  or `PSTN LINE NOT PROVISIONED YET` with no number and no QR code.
+- The modal shows `PSTN NUMBER CONFIGURED` with the number and display form when
+  the environment has a valid number, or `PSTN LINE NOT PROVISIONED YET` with no
+  number and no QR code. The configured state means config and env are present,
+  not that the line was verified live.
 - `/api/twilio/pstn` returns only
   `{ status: "provisioned", number, display }` or
   `{ status: "unprovisioned" }`. Account SID, auth token, API key, API secret,

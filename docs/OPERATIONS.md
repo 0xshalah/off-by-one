@@ -703,7 +703,7 @@ for a 04:00 UTC purge and a 03:30 UTC backup. The scripts are implemented; the
 deployed schedule is not configured or verified yet. Until it is, run the purge
 manually after the daily backup and record the JSON summary.
 
-Important: the landing page and UI display `30-DAY TRANSCRIPT TTL`. That claim is
+Important: the landing page and UI display `30-DAY TEXT POLICY`. That claim is
 only true once the scheduled purge has run at least once on the deployed volume.
 Track this as a privacy claim, not a cosmetic copy item.
 

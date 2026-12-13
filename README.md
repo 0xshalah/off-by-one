@@ -193,7 +193,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 - **Transcripts are eligible for 30-day deletion.** The purge script is manual and its schedule is not verified. Memory nodes are retained by default so the five-call arc remembers the caller.
 - **No third-party analytics or tracking pixels.**
 - **No accounts.** Browser sessions are isolated by a local UUID; PSTN sessions by E.164 number.
-- A two-second operator pre-roll discloses the AI experience and live transcript before Mira speaks.
+- A short operator pre-roll discloses the AI experience and live transcript before Mira speaks.
 
 ---
 

@@ -106,7 +106,9 @@ claim "real phone call" if the audio comes from the laptop.
 
 The call stage has a `Call by Phone` control. It opens the `#call-pstn` modal, which calls `GET /api/twilio/pstn` and shows one of two states:
 
-- `PSTN LINE PROVISIONED` with the real E.164 number and a readable display form.
+- `PSTN NUMBER CONFIGURED` with the E.164 number and a readable display form.
+  This means a number is present in config and env, not that the line was
+  verified live.
 - `PSTN LINE NOT PROVISIONED YET` with no number and no QR code.
 
 Do not record a phone number or QR unless the modal actually shows one. If the number is provisioned, dial it from the phone and open `/judge?session=<E.164>` on the laptop to follow that session. If it is not provisioned, do not fake a PSTN ring. Use the browser callback rig in 2.1 and caption the phone as a prop.
@@ -159,7 +161,7 @@ will see the mismatch.
 | Field | Detail |
 | --- | --- |
 | Visual | Tight shot of a phone already ringing in hand. No logo, no title, no fade from black. At 0:02, thumb taps Answer. The laptop dashboard is visible in the background or lower third, already live. |
-| Audio | Real ringback from the phone. The 2 second operator pre-roll: `Off by One. AI voice experience. Live transcript enabled; no audio is stored.` Then Mira: `Wait. You are not Martin from the probate office, are you?` |
+| Audio | Real ringback from the phone. The short operator pre-roll: `Off by One. AI voice experience. Live transcript enabled; no audio is stored.` Then Mira: `Wait. You are not Martin from the probate office, are you?` |
 | On-screen caption | `LIVE TWILIO CALL` then `REAL RELAY / NO SIMULATION`. Add `REAL NUMBER` only if the leg is actually PSTN. |
 | Judge criterion | Technological Implementation (tie-breaker), Presentation |
 | What must be true | A real Twilio leg is connected. The relay log shows `setup session=`. The dashboard is on the same session as the call. The pre-roll is audible before Mira. |
@@ -200,7 +202,7 @@ Production notes:
 
 | Field | Detail |
 | --- | --- |
-| Visual | Laptop dashboard: press Trigger Callback (5s). Cut to the browser call UI ringing (the device that registered the `client:web_<uuid>` identity). Answer. Mira opens by referencing the caller's name and one concrete detail from Call 1. The dashboard chapter changes to Curiosity and the Call 1 node is still visible. |
+| Visual | Laptop dashboard: press Trigger Callback. The call is placed immediately. Cut to the browser call UI ringing (the device that registered the `client:web_<uuid>` identity). Answer. Mira opens by referencing the caller's name and one concrete detail from Call 1. The dashboard chapter changes to Curiosity and the Call 1 node is still visible. |
 | Audio | Mira: `You were just the first person all week who did not ask what the house is worth.` Then a specific recall, for example `Alex. You said your sister lives close. Is that the one who calls you, or the one you call?` |
 | On-screen caption | `OUTBOUND CALLBACK` then `SAME SESSION / CROSS-CALL MEMORY` then `CHAPTER 2: CURIOSITY` |
 | Judge criterion | Potential Impact (the NPC initiates), Technological Implementation (Voice SDK, callback) |
@@ -209,10 +211,9 @@ Production notes:
 
 Production notes:
 
-- The button label says `Trigger Callback (5s)`. The current route places the
-  call immediately; there is no five second delay in the server code. Plan the
-  cut for an immediate ring, or add the delay in code before recording. Do not
-  claim a five second schedule unless it is observed.
+- The button says `Trigger Callback`. The route places the call immediately;
+  there is no delay in the server code. Plan the cut for an immediate ring. Do
+  not claim a scheduled callback.
 - The rate limit is 1 per session per minute in Judge Mode and 1 per hour on the
   public path, persisted in SQLite. If a take fails, wait out the window. A
   restart does not reset the counter. Without the PIN, you get the 1 per hour

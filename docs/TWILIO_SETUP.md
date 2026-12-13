@@ -456,7 +456,7 @@ call SID is not evidence.
 
 | ID | Test | Steps | Expected | Status |
 | --- | --- | --- | --- | --- |
-| V1 | Inbound PSTN | Dial `<+1XXXXXXXXXX>` from a US or CA mobile phone. | 2 second pre-roll, CC0 ringback, Mira answers with the Call 1 opening line. Dashboard shows the caller E.164 as the session key. | blocked: number not provisioned |
+| V1 | Inbound PSTN | Dial `<+1XXXXXXXXXX>` from a US or CA mobile phone. | Short pre-roll, CC0 ringback, Mira answers with the Call 1 opening line. Dashboard shows the caller E.164 as the session key. | blocked: number not provisioned |
 | V2 | Browser outgoing | Open `https://<app-domain>/call`, press Pick Up, allow microphone. Then open `https://<app-domain>/judge` for the dashboard. | Token mints, a real Twilio WebRTC call connects, Mira answers, and the dashboard updates chapter and trust. | blocked: no deployed app |
 | V3 | Browser incoming callback | In the Judge dashboard, enter `JUDGE_PIN`, press Trigger Callback. The dashboard sends the callback immediately; register the browser in `/call` for the same session first. | The browser rings, answering connects to the same `client:web_<uuid>` session, and Mira recalls the Call 1 name or detail. | blocked: depends on V2 |
 | V4 | PIN-gated PSTN callback | POST `/api/judge/callback` with `mode: "pstn"` and a destination. Test without a PIN, with a wrong PIN, then with the correct PIN. | `403 pin_not_configured` if `JUDGE_PIN` is unset, `401` for a wrong PIN, `200` with a call SID for the correct PIN, and `429` when a limit is hit. Restart and retry to prove the limits persist. | implemented, unverified live; no panel UI |
@@ -507,7 +507,7 @@ phone call that dialed the number itself: that path uses the E.164 key.
 `/call` renders a `Call by Phone` control. It opens `#call-pstn`, which fetches `GET /api/twilio/pstn` on open.
 
 - With no Twilio configuration or no valid `TWILIO_PHONE_NUMBER`, the response is `{"status":"unprovisioned"}`. The modal says `PSTN LINE NOT PROVISIONED YET` and shows no number and no QR code.
-- With a configured E.164 number, the response is `{"status":"provisioned","number":"...","display":"..."}`. The modal shows the real number.
+- With a configured E.164 number, the response is `{"status":"provisioned","number":"...","display":"..."}`. The modal says `PSTN NUMBER CONFIGURED` and shows the real number. This means config and env are present, not that the line was verified live.
 - The route never returns the account SID, auth token, API key, API secret, TwiML app SID, or `JUDGE_PIN`.
 
 The modal is for inbound dial-in status. A PSTN outbound callback remains API-only; there is no dashboard field for it.

@@ -68,7 +68,7 @@
 
 ### 4.2 Anti-Break-Character Rules
 
-- Does not volunteer "as an AI" inside the conversation (disclosure is handled cleanly in the 2-second operator pre-roll before Mira answers).
+- Does not volunteer "as an AI" inside the conversation (disclosure is handled cleanly in the short operator pre-roll before Mira answers).
 - **"Are you a bot / AI?"**
   - Push 1: *"Depends who's asking."*
   - Push 2: *"I'm a very tired impression of a person."*
@@ -248,7 +248,7 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 ## 10. Privacy, Legal & Repo Standards
 
 * **Privacy:** No audio files saved on disk or cloud. Text transcripts are eligible for 30-day deletion; the purge script is manual and its schedule is not verified. Memory nodes are retained by default. No third-party tracking/analytics.
-* **Consent:** Clear one-line disclosure below the browser Call button + 2-second operator pre-roll (*"Off by One. AI voice experience. Live transcript enabled; no audio is stored."*) before Mira connects.
+* **Consent:** Clear one-line disclosure below the browser Call button + short operator pre-roll (*"Off by One. AI voice experience. Live transcript enabled; no audio is stored."*) before Mira connects.
 * **Copyright Hygiene:** No background music; ringback tone is CC0 or synthesized locally.
 * **Repo Standards (Stage 1 Pass/Fail Gate):**
   * `LICENSE` (MIT) committed on Day 1 and verified visible in GitHub's top **About** panel.
@@ -263,9 +263,9 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 
 | Timestamp | Visual & Audio Beat | Rubric Caption |
 | --- | --- | --- |
-| **0:00-0:14** | **Cold Open.** Phone ringing in hand at 0:00; tap Answer at 0:02; 2-sec pre-roll (*"Off by One. AI voice experience..."*) finishes; Mira picks up immediately: *"Wait, is this Mark? No, I'm one digit off again, haven't I..."* Judge Dashboard live in frame. | `Live Twilio Call` |
+| **0:00-0:14** | **Cold Open.** Phone ringing in hand at 0:00; tap Answer at 0:02; short pre-roll (*"Off by One. AI voice experience..."*) finishes; Mira picks up immediately: *"Wait, is this Mark? No, I'm one digit off again, haven't I..."* Judge Dashboard live in frame. | `Live Twilio Call` |
 | **0:14-0:35** | **Call 1.** Natural exchange; caller gives first name. `caller_name` node pops onto the live graph; Trust ticks 10 -> 25. Call ends. | `State Machine + Memory Graph` |
-| **0:35-1:05** | **Browser Callback (Call 2).** Five seconds later, browser rings with an incoming Twilio call from Mira. She opens referencing the caller's name and earlier detail verbatim. | `Outbound Callback + Cross-Call Memory` |
+| **0:35-1:05** | **Browser Callback (Call 2).** The browser rings immediately with an incoming Twilio call from Mira. She opens referencing the caller's name and earlier detail verbatim. | `Outbound Callback + Cross-Call Memory` |
 | **1:05-1:38** | **Call 4 Stress Test.** Jump to Call 4 (`interruptSensitivity: high` flashes on dashboard). **Deliberate barge-in** mid-sentence; Mira stops cleanly within ~400 ms and adapts. Brief 8-second silence; Mira checks *"You still there?"* | `Dynamic Config + Barge-In` |
 | **1:38-1:55** | **Resilience.** Trigger WS drop mid-call; connection recovers via SQLite session state; Mira resumes in-character (*"Sorry, terrible line"*). | `Graceful Error Recovery` |
 | **1:55-2:32** | **Branching Endings (Split Screen).** Call 5 with High Trust + 3 facts (keeps house) side-by-side with Call 5 after `Reset Memory` / Low Trust (sells house). Same chapter, different outcome. | `Branching Narrative on Memory` |

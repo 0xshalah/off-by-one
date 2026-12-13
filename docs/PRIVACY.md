@@ -21,7 +21,7 @@ of the conversation so she can remember you on the next call. It does **not**
 store audio. It does **not** use third-party analytics, advertising, or tracking
 pixels. You can delete your session at any time with the Reset Memory button.
 
-The call starts with a two-second disclosure:
+The call starts with a short operator disclosure:
 
 > Off by One. AI voice experience. Live transcript enabled; no audio is stored.
 
