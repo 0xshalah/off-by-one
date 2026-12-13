@@ -107,19 +107,23 @@ Implemented:
 
 - `POST /api/session/bootstrap` issues a signed `obo_session` cookie bound to
   `client:web_<uuid>`. The signature is HMAC-SHA256 over the bound key with
-  `SESSION_COOKIE_SECRET`.
-- Cookie attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` when
-  served over HTTPS. The value is opaque to page scripts.
+  `SESSION_COOKIE_SECRET`. The route accepts an optional `{ sessionKey }` for an
+  existing browser key and otherwise mints a fresh UUID. It returns
+  `{ sessionKey }`.
+- Cookie attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, a 30 day max age, and
+  `Secure` when `PUBLIC_BASE_URL` is HTTPS. The value is opaque to page scripts.
 - `obo_session` is required for `/api/session/live`, `/summary`, `/dossier`,
   `/transcript`, `/reset`, `/api/simulate/turn`, `/api/twilio/token`,
   `/api/judge/session`, and `/api/judge/seed`.
 - Every PSTN E.164 key, for example `+1...` or `+62...`, returns `403` on those
-  routes unless a valid `obo_judge` cookie is present. A browser can never read a
-  PSTN memory graph with its own session cookie.
+  routes unless judge access is present. Judge access is a valid `obo_judge`
+  cookie or a valid `x-judge-pin` request header. A browser cannot read a PSTN
+  memory graph with its own session cookie.
 - `POST /api/judge/unlock` takes `{key}` in the body, validates
   `JUDGE_ACCESS_KEY` (falling back to `JUDGE_PIN` when empty) with
   `crypto.timingSafeEqual`, and sets an HttpOnly `obo_judge` cookie.
-  `POST /api/judge/lock` clears it.
+  `POST /api/judge/lock` clears it. An unset judge key returns
+  `503 JUDGE_KEY_NOT_CONFIGURED`; it never opens the route.
 - There is no login wall. A browser gets a cookie automatically and the product
   does not ask for a name, password, or account.
 
@@ -132,19 +136,22 @@ Gaps:
   `SESSION_COOKIE_SECRET` invalidates every issued cookie, which is the intended
   incident lever, but it also signs out every live browser.
 - The judge key is shared with judges in the Devpost testing instructions. Treat
-  it as semi-public and rotate it after judging.
+  it as semi-public and rotate it after judging. The auth guard accepts it in the
+  `x-judge-pin` header as well as through the unlock cookie, so the key itself is
+  a credential in both paths.
 - The unlock cookie is separate from the callback PIN. Unlocking PSTN inspection
   does not authorize the callback endpoint; it still checks its own PIN header.
 - The cookie binds a browser to one key. It does not stop a caller from
   bootstrapping many browser keys, which is why the token and turn routes also
   have rate limits.
 
-### 3.2 Timing-safe comparison
+### 3.2 Timing-safe comparison (implemented, with a length caveat)
 
-The unlock route imports `timingSafeEqual` from `node:crypto` and compares the
-supplied key with the configured key. The callback route imports it too and
-currently checks the buffer lengths first. Hash both inputs to 32 bytes before
-the compare so the length is not revealed and the compare never throws:
+The unlock route and the session auth guard import `timingSafeEqual` from
+`node:crypto`. Both compare raw UTF-8 buffers and check the buffer lengths first,
+which returns faster for a wrong length and leaks the key length. The callback
+route has the same pattern. This is not a practical remote timing attack, but the
+fix is cheap: hash both inputs to 32 bytes before the compare.
 
 ```ts
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -159,12 +166,12 @@ export function keyMatches(supplied: string, expected: string): boolean {
 
 Why hash first: `timingSafeEqual` throws when the buffers have different lengths,
 and a length check before the compare leaks the key length. Hashing normalizes
-both inputs to 32 bytes. The unlock route should use this helper; the callback
-route should adopt it when next touched.
+both inputs to 32 bytes. Move all three call sites to this helper when next
+touched.
 
 Important: an empty expected key must return `false` here, and the caller must
-decide policy separately. PSTN mode requires a configured PIN and the unlock
-route must refuse when neither `JUDGE_ACCESS_KEY` nor `JUDGE_PIN` is set.
+decide policy separately. PSTN mode requires a configured PIN, and the unlock
+route returns `503` when neither `JUDGE_ACCESS_KEY` nor `JUDGE_PIN` is set.
 Returning `true` for an empty key inside the comparator would turn a setup
 mistake into a bypass.
 
@@ -175,8 +182,8 @@ of inputs and does not throw on different lengths.
 
 | Cookie | Bound to | Flags | Set by | Cleared by |
 | --- | --- | --- | --- | --- |
-| `obo_session` | `client:web_<uuid>` | `HttpOnly; SameSite=Lax; Path=/`, `Secure` over HTTPS, HMAC-SHA256 signature | `POST /api/session/bootstrap` | Expiry, a new bootstrap, or rotating `SESSION_COOKIE_SECRET` |
-| `obo_judge` | Judge unlock state | `HttpOnly; SameSite=Lax; Path=/`, `Secure` over HTTPS | `POST /api/judge/unlock` | `POST /api/judge/lock` or expiry |
+| `obo_session` | `client:web_<uuid>` | `HttpOnly; SameSite=Lax; Path=/`, 30 day max age, `Secure` when `PUBLIC_BASE_URL` is HTTPS, HMAC-SHA256 signature | `POST /api/session/bootstrap` | Expiry, a new bootstrap, or rotating `SESSION_COOKIE_SECRET` |
+| `obo_judge` | Judge unlock state | `HttpOnly; SameSite=Lax; Path=/`, 30 day max age, `Secure` when `PUBLIC_BASE_URL` is HTTPS | `POST /api/judge/unlock` | `POST /api/judge/lock` or expiry |
 
 The session cookie is not an account. It proves that the browser that asked for a
 key is the same browser presenting it. It does not grant access to another
