@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import { OffByOneLogo } from "@/components/OffByOneLogo";
+import { RateLimitBanner } from "@/components/security/RateLimitBanner";
 import type { CallStageViewProps, CallStageVolumes } from "./call-stage.types";
 import { CALL_STAGE_COPY } from "./call-stage.copy";
 import { TranscriptFeed } from "./TranscriptFeed";
@@ -168,6 +169,7 @@ export function CallStageView({
   endingDelivered,
   statusMessage,
   error,
+  rateLimit,
   simulationAvailable,
   simulationText,
   simulationSending,
@@ -259,10 +261,26 @@ export function CallStageView({
     event: React.FormEvent<HTMLFormElement>,
   ): void => {
     event.preventDefault();
-    if (simulationSending || simulationText.trim().length === 0) {
+    if (
+      rateLimit !== null ||
+      simulationSending ||
+      simulationText.trim().length === 0
+    ) {
       return;
     }
     onSimulationSubmit();
+  };
+
+  const renderRateLimitBanner = (): React.ReactElement | null => {
+    if (!rateLimit) return null;
+    return (
+      <RateLimitBanner
+        compact
+        remainingSeconds={rateLimit.remainingSeconds}
+        totalWindowSeconds={rateLimit.totalWindowSeconds}
+        detailText={rateLimit.detailText}
+      />
+    );
   };
 
   const renderSimulationForm = (): React.ReactElement => (
@@ -293,7 +311,11 @@ export function CallStageView({
         />
         <button
           type="submit"
-          disabled={simulationSending || simulationText.trim().length === 0}
+          disabled={
+            rateLimit !== null ||
+            simulationSending ||
+            simulationText.trim().length === 0
+          }
           aria-busy={simulationSending}
           className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 border border-[#C85A32] bg-[#B24822] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#FFFFFF] transition-colors hover:border-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EFECE6] disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -490,11 +512,16 @@ export function CallStageView({
 
                 <StageImage timerLabel={timerLabel} dimmed />
 
+                {rateLimit ? (
+                  <div className="mt-5">{renderRateLimitBanner()}</div>
+                ) : null}
+
                 <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
                   <button
                     type="button"
                     onClick={onAnswer}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2.5 border border-[#C85A32] bg-[#B24822] px-6 text-sm font-semibold text-[#FFFFFF] transition-colors hover:border-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EFECE6]"
+                    disabled={rateLimit !== null}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2.5 border border-[#C85A32] bg-[#B24822] px-6 text-sm font-semibold text-[#FFFFFF] transition-colors hover:border-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EFECE6] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <PhoneCall
                       className="h-4 w-4"
@@ -559,6 +586,10 @@ export function CallStageView({
                 <StageImage timerLabel={timerLabel} />
                 <SignalMeter volumes={volumes} muted={muted} />
                 {renderStatusNotes()}
+
+                {rateLimit ? (
+                  <div className="mt-5">{renderRateLimitBanner()}</div>
+                ) : null}
               </div>
             ) : null}
 
@@ -607,6 +638,10 @@ export function CallStageView({
                   </div>
                 </dl>
 
+                {rateLimit ? (
+                  <div className="mt-5">{renderRateLimitBanner()}</div>
+                ) : null}
+
                 <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
                   <button
                     type="button"
@@ -625,7 +660,8 @@ export function CallStageView({
                     <button
                       type="button"
                       onClick={onAnswer}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#36404A] bg-[#161B20] px-5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+                      disabled={rateLimit !== null}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#36404A] bg-[#161B20] px-5 font-mono text-[11px] uppercase tracking-[0.08em] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <PhoneCall
                         className="h-3.5 w-3.5 text-[#A6B0B9]"
@@ -667,6 +703,9 @@ export function CallStageView({
 
                 {simulationAvailable ? (
                   <>
+                    {rateLimit ? (
+                      <div className="mt-5">{renderRateLimitBanner()}</div>
+                    ) : null}
                     {renderSimulationForm()}
                     {renderStatusNotes()}
                   </>
@@ -721,6 +760,10 @@ export function CallStageView({
                   >
                     {error ?? statusMessage}
                   </p>
+                ) : null}
+
+                {rateLimit ? (
+                  <div className="mt-4">{renderRateLimitBanner()}</div>
                 ) : null}
 
                 {simulationAvailable ? (

@@ -11,6 +11,12 @@ import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  JUDGE_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  signJudgeCookie,
+  signSessionCookie,
+} from "@/lib/session-cookie";
 
 type ResetRoute = typeof import("@/app/api/session/reset/route");
 type SimulateRoute = typeof import("@/app/api/simulate/turn/route");
@@ -83,8 +89,14 @@ let originalMetricsPath: string | undefined;
 let originalSimulationMode: string | undefined;
 let originalGeminiKey: string | undefined;
 let originalOpenaiKey: string | undefined;
+let originalCookieSecret: string | undefined;
+let originalJudgeAccessKey: string | undefined;
+let originalJudgePin: string | undefined;
 let databasePath = "";
 let metricsPath = "";
+
+const TEST_COOKIE_SECRET = "test-integration-cookie-secret";
+const TEST_JUDGE_KEY = "test-integration-judge-key";
 
 let resetRoute: ResetRoute;
 let simulateRoute: SimulateRoute;
@@ -100,16 +112,34 @@ function keyFor(name: string): string {
   return `${keyPrefix}_${name}`;
 }
 
-function postJson(path: string, body: unknown): Request {
+function sessionCookie(sessionKey: string): string {
+  return `${SESSION_COOKIE_NAME}=${signSessionCookie(
+    sessionKey,
+    TEST_COOKIE_SECRET,
+  )}`;
+}
+
+function judgeCookie(): string {
+  return `${JUDGE_COOKIE_NAME}=${signJudgeCookie(TEST_COOKIE_SECRET)}`;
+}
+
+function postJson(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Request {
   return new Request(`http://localhost${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
 
-function getRequest(path: string): Request {
-  return new Request(`http://localhost${path}`, { method: "GET" });
+function getRequest(
+  path: string,
+  headers: Record<string, string> = {},
+): Request {
+  return new Request(`http://localhost${path}`, { method: "GET", headers });
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -146,6 +176,9 @@ beforeAll(async () => {
   originalSimulationMode = process.env.SIMULATION_MODE;
   originalGeminiKey = process.env.GEMINI_API_KEY;
   originalOpenaiKey = process.env.OPENAI_API_KEY;
+  originalCookieSecret = process.env.SESSION_COOKIE_SECRET;
+  originalJudgeAccessKey = process.env.JUDGE_ACCESS_KEY;
+  originalJudgePin = process.env.JUDGE_PIN;
 
   const unique = randomUUID();
   databasePath = join(tmpdir(), `off-by-one-api-${unique}.db`);
@@ -158,6 +191,9 @@ beforeAll(async () => {
   // fallback, so these tests never touch a real provider.
   process.env.GEMINI_API_KEY = "";
   process.env.OPENAI_API_KEY = "";
+  process.env.SESSION_COOKIE_SECRET = TEST_COOKIE_SECRET;
+  process.env.JUDGE_ACCESS_KEY = TEST_JUDGE_KEY;
+  delete process.env.JUDGE_PIN;
 
   // Import after the environment is set: src/lib/db.ts resolves the database
   // path lazily but the route modules capture the config helpers at import.
@@ -200,6 +236,9 @@ afterAll(async () => {
   restoreEnv("SIMULATION_MODE", originalSimulationMode);
   restoreEnv("GEMINI_API_KEY", originalGeminiKey);
   restoreEnv("OPENAI_API_KEY", originalOpenaiKey);
+  restoreEnv("SESSION_COOKIE_SECRET", originalCookieSecret);
+  restoreEnv("JUDGE_ACCESS_KEY", originalJudgeAccessKey);
+  restoreEnv("JUDGE_PIN", originalJudgePin);
 });
 
 function restoreEnv(name: string, value: string | undefined): void {
@@ -213,7 +252,11 @@ function restoreEnv(name: string, value: string | undefined): void {
 describe("POST /api/session/reset", () => {
   it("creates a fresh chapter 1 session with trust 10", async () => {
     const response = await resetRoute.POST(
-      postJson("/api/session/reset", { sessionKey: keyFor("reset") }),
+      postJson(
+        "/api/session/reset",
+        { sessionKey: keyFor("reset") },
+        { cookie: sessionCookie(keyFor("reset")) },
+      ),
     );
 
     expect(response.status).toBe(200);
@@ -237,14 +280,75 @@ describe("POST /api/session/reset", () => {
   });
 });
 
+describe("session API authorization", () => {
+  const pstnKey = "+14155550123";
+
+  it("rejects a browser key without a matching session cookie", async () => {
+    const response = await resetRoute.POST(
+      postJson("/api/session/reset", { sessionKey: keyFor("auth_missing") }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = await readJson<{ error: string }>(response);
+    expect(body.error).toBe("SESSION_REQUIRED");
+  });
+
+  it("rejects a PSTN key without judge access", async () => {
+    const response = await resetRoute.POST(
+      postJson("/api/session/reset", { sessionKey: pstnKey }),
+    );
+
+    expect(response.status).toBe(403);
+    const body = await readJson<{ error: string }>(response);
+    expect(body.error).toBe("JUDGE_REQUIRED");
+  });
+
+  it("allows a PSTN key with a judge cookie", async () => {
+    const response = await resetRoute.POST(
+      postJson(
+        "/api/session/reset",
+        { sessionKey: pstnKey },
+        { cookie: judgeCookie() },
+      ),
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it("allows judge access through the x-judge-pin header for scripts", async () => {
+    const response = await judgeSessionRoute.GET(
+      getRequest(`/api/judge/session?key=${encodeURIComponent(pstnKey)}`, {
+        "x-judge-pin": TEST_JUDGE_KEY,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it("rejects a wrong x-judge-pin header for a PSTN key", async () => {
+    const response = await judgeSessionRoute.GET(
+      getRequest(`/api/judge/session?key=${encodeURIComponent(pstnKey)}`, {
+        "x-judge-pin": "wrong-judge-key",
+      }),
+    );
+
+    expect(response.status).toBe(403);
+  });
+});
+
 describe("POST /api/simulate/turn", () => {
   it("advances a named caller to chapter 2 and stores a person node", async () => {
     const sessionKey = keyFor("simulate_name");
     const response = await simulateRoute.POST(
-      postJson("/api/simulate/turn", {
-        sessionKey,
-        text: "My name is Sam.",
-      }),
+      postJson(
+        "/api/simulate/turn",
+        {
+          sessionKey,
+          text: "My name is Sam.",
+        },
+        { cookie: sessionCookie(sessionKey) },
+      ),
     );
 
     expect(response.status).toBe(200);
@@ -275,11 +379,15 @@ describe("POST /api/simulate/turn", () => {
 describe("POST /api/judge/seed", () => {
   it("seeds chapter 5 high trust with facts and gates 1-4 passed", async () => {
     const response = await seedRoute.POST(
-      postJson("/api/judge/seed", {
-        sessionKey: keyFor("seed_high"),
-        chapter: 5,
-        variant: "high_trust",
-      }),
+      postJson(
+        "/api/judge/seed",
+        {
+          sessionKey: keyFor("seed_high"),
+          chapter: 5,
+          variant: "high_trust",
+        },
+        { cookie: judgeCookie() },
+      ),
     );
 
     expect(response.status).toBe(200);
@@ -298,10 +406,14 @@ describe("POST /api/judge/seed", () => {
 
   it("seeds chapter 4 default with high interrupt sensitivity", async () => {
     const response = await seedRoute.POST(
-      postJson("/api/judge/seed", {
-        sessionKey: keyFor("seed_ch4"),
-        chapter: 4,
-      }),
+      postJson(
+        "/api/judge/seed",
+        {
+          sessionKey: keyFor("seed_ch4"),
+          chapter: 4,
+        },
+        { cookie: judgeCookie() },
+      ),
     );
 
     expect(response.status).toBe(200);
@@ -315,16 +427,23 @@ describe("GET /api/judge/session", () => {
   it("returns the full judge payload shape", async () => {
     const sessionKey = keyFor("judge_payload");
     const seeded = await seedRoute.POST(
-      postJson("/api/judge/seed", {
-        sessionKey,
-        chapter: 3,
-        variant: "default",
-      }),
+      postJson(
+        "/api/judge/seed",
+        {
+          sessionKey,
+          chapter: 3,
+          variant: "default",
+        },
+        { cookie: judgeCookie() },
+      ),
     );
     expect(seeded.status).toBe(200);
 
     const response = await judgeSessionRoute.GET(
-      getRequest(`/api/judge/session?key=${encodeURIComponent(sessionKey)}`),
+      getRequest(
+        `/api/judge/session?key=${encodeURIComponent(sessionKey)}`,
+        { cookie: judgeCookie() },
+      ),
     );
 
     expect(response.status).toBe(200);

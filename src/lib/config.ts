@@ -35,6 +35,18 @@ export interface AppConfig {
   metricsPath: string;
   simulationMode: boolean;
   judgePin: string;
+  /**
+   * Shared secret for signing `obo_session` and `obo_judge` cookies.
+   *
+   * The fallback value is stable and public, so it is only useful for local
+   * development. Set `SESSION_COOKIE_SECRET` in any deployed environment.
+   */
+  sessionCookieSecret: string;
+  /**
+   * Judge access key. `JUDGE_ACCESS_KEY` wins; `JUDGE_PIN` is the legacy name.
+   * An empty value disables judge unlock.
+   */
+  judgeAccessKey: string;
   judgeModeParam: string;
   ttsProvider: string;
   sttProvider: string;
@@ -50,6 +62,7 @@ const DEFAULT_TTS_PROVIDER = "ElevenLabs";
 const DEFAULT_STT_PROVIDER = "Deepgram";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+const DEFAULT_SESSION_COOKIE_SECRET = "off-by-one-dev-cookie-secret";
 
 function env(name: string): string {
   const value = process.env[name];
@@ -114,6 +127,9 @@ export function loadConfig(): AppConfig {
     metricsPath,
     simulationMode: env("SIMULATION_MODE") !== "0",
     judgePin: env("JUDGE_PIN"),
+    sessionCookieSecret:
+      env("SESSION_COOKIE_SECRET") || DEFAULT_SESSION_COOKIE_SECRET,
+    judgeAccessKey: env("JUDGE_ACCESS_KEY") || env("JUDGE_PIN"),
     judgeModeParam: env("NEXT_PUBLIC_JUDGE_MODE_PARAM") || "judge",
     ttsProvider: env("TTS_PROVIDER") || DEFAULT_TTS_PROVIDER,
     sttProvider: env("STT_PROVIDER") || DEFAULT_STT_PROVIDER,

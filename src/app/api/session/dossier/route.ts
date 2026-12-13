@@ -8,6 +8,8 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { authorizeSession } from "@/lib/auth-guard";
+import { loadConfig } from "@/lib/config";
 import {
   getCallState,
   getSession,
@@ -42,6 +44,20 @@ export async function GET(request: Request) {
       { error: "A valid session key is required." },
       { status: 400, headers: NO_STORE },
     );
+  }
+
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    parsed.data,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return NextResponse.json(auth.body, {
+      status: auth.status,
+      headers: NO_STORE,
+    });
   }
 
   try {

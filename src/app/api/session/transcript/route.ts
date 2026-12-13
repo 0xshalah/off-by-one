@@ -7,6 +7,8 @@
  */
 
 import { z } from "zod";
+import { authorizeSession } from "../../../../lib/auth-guard";
+import { loadConfig } from "../../../../lib/config";
 import { getSession, listAllTurns } from "../../../../lib/db";
 import { CHAPTER_TITLES, type Turn } from "../../../../lib/types";
 
@@ -38,6 +40,20 @@ export async function GET(request: Request): Promise<Response> {
       { error: "A valid session key is required." },
       { status: 400, headers: NO_STORE_JSON },
     );
+  }
+
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    parsed.data,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return Response.json(auth.body, {
+      status: auth.status,
+      headers: NO_STORE_JSON,
+    });
   }
 
   const session = getSession(parsed.data);

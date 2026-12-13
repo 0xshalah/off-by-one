@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Download,
   FileText,
+  Lock,
   MicOff,
   PhoneCall,
   PhoneOff,
@@ -11,7 +12,11 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { OffByOneLogo } from "@/components/OffByOneLogo";
-import { useLiveJudgeDashboard } from "./useLiveJudgeDashboard";
+import { JudgePstnUnlockPanel } from "@/components/security/JudgePstnUnlockPanel";
+import {
+  isBrowserSessionKey,
+  useLiveJudgeDashboard,
+} from "./useLiveJudgeDashboard";
 import type { GateStatus } from "./dashboard.types";
 
 const WAVEFORM_BARS = [
@@ -38,6 +43,33 @@ function formatMs(value: number | null | undefined): string {
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
+}
+
+/**
+ * Only the shape of a session key is shown while the session is gated.
+ * PSTN keys render as `+1 (415) ****-0892`, browser keys as
+ * `client:web_****abcd`. The full key stays in state for the API calls.
+ */
+function maskSessionKey(key: string | null): string {
+  if (!key) return "NO SESSION";
+
+  if (isBrowserSessionKey(key)) {
+    return `client:web_****${key.slice(-4)}`;
+  }
+
+  const digits = key.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("1")) {
+    return `+1 (${digits.slice(1, 4)}) ****-${digits.slice(7)}`;
+  }
+  if (digits.length === 10) {
+    return `(${digits.slice(0, 3)}) ****-${digits.slice(6)}`;
+  }
+
+  return key.length <= 4 ? "****" : `****${key.slice(-4)}`;
+}
+
+function isPstnSessionKey(key: string | null): boolean {
+  return key !== null && !isBrowserSessionKey(key);
 }
 
 function gateBadgeClass(status: GateStatus): string {
@@ -78,6 +110,12 @@ export function JudgeDashboardPage({
     runtime,
     loading,
     error,
+    accessStatus,
+    unlockJudge,
+    lockJudge,
+    unlockPending,
+    unlockError,
+    fallbackSessionKey,
     refresh,
     resetMemory,
     triggerCallback,
@@ -85,6 +123,7 @@ export function JudgeDashboardPage({
   } = dashboard;
 
   const [notice, setNotice] = useState<StatusNotice | null>(null);
+  const [judgeKeyInput, setJudgeKeyInput] = useState("");
   const [pendingAction, setPendingAction] = useState<
     "reset" | "callback" | "export" | null
   >(null);
@@ -101,7 +140,19 @@ export function JudgeDashboardPage({
   // adapter's state.sessionKey as a fallback only once live mode is confirmed,
   // otherwise sample mode would advertise the mock key as a real session.
   const sessionKey: string | null = liveSessionKey;
+  const accessGranted = accessStatus === "ok";
   const sampleMode = mode === "sample";
+  const maskedSessionKey = maskSessionKey(sessionKey);
+  const bearerTag =
+    sessionKey === null
+      ? "BEARER: NONE"
+      : isPstnSessionKey(sessionKey)
+        ? "BEARER: E.164 / PSTN"
+        : "BEARER: WEBRTC / BROWSER";
+  const restrictionMessage =
+    accessStatus === "unauthorized"
+      ? "Session access required. The signed session cookie is missing or expired. Enter the Judge Access Key, or start a browser call to establish a zero-login browser session."
+      : "This PSTN session is restricted. Enter the Judge Access Key to inspect the isolated call transcript, SQLite memory nodes, and reset controls. Browser sessions stay open without a login.";
   const callActive = state.callActive;
   const callStatusLabel =
     state.callStatus === "active"
@@ -209,6 +260,32 @@ export function JudgeDashboardPage({
 
   const handleExport = () => {
     void runAction("export", exportJson);
+  };
+
+  const handleUnlock = () => {
+    void (async () => {
+      setNotice(null);
+      const result = await unlockJudge(judgeKeyInput);
+      if (result.ok) {
+        setJudgeKeyInput("");
+        setNotice({ tone: "success", message: result.message });
+      }
+    })();
+  };
+
+  const handleLock = () => {
+    void (async () => {
+      setJudgeKeyInput("");
+      setNotice(null);
+      await lockJudge();
+    })();
+  };
+
+  const handleSwitchToBrowserSession = () => {
+    if (!fallbackSessionKey) return;
+    window.location.assign(
+      `/judge?session=${encodeURIComponent(fallbackSessionKey)}`,
+    );
   };
 
   const focusStepAt = (index: number) => {
@@ -321,10 +398,10 @@ export function JudgeDashboardPage({
                 </span>
                 {sessionKey ? (
                   <code
-                    title={sessionKey}
+                    title={accessGranted ? sessionKey : maskedSessionKey}
                     className="max-w-[210px] truncate font-mono text-[11px] text-[#EFECE6]"
                   >
-                    {sessionKey}
+                    {accessGranted ? sessionKey : maskedSessionKey}
                   </code>
                 ) : (
                   <span className="flex min-w-0 flex-col">
@@ -361,11 +438,27 @@ export function JudgeDashboardPage({
                   }`}
                 />
               </button>
+
+              {accessGranted && isPstnSessionKey(sessionKey) && !sampleMode ? (
+                <button
+                  type="button"
+                  onClick={handleLock}
+                  title="Clear the judge access cookie and re-lock this PSTN session."
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#A6B0B9] transition-colors hover:border-[#C85A32] hover:text-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+                >
+                  <Lock
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.75}
+                  />
+                  <span>Lock</span>
+                </button>
+              ) : null}
             </div>
           </div>
 
           <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-            {chapterCount > 0 ? (
+            {accessGranted && chapterCount > 0 ? (
               <div
                 role="group"
                 aria-label="Five-call progress. Read only."
@@ -528,7 +621,7 @@ export function JudgeDashboardPage({
         </div>
       </header>
 
-      {sampleMode && (
+      {accessGranted && sampleMode && (
         <div className="sticky top-0 z-30 border-b border-[#C85A32] bg-[#1B1310] lg:static">
           <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
             <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-[#E8845E]">
@@ -580,6 +673,8 @@ export function JudgeDashboardPage({
         aria-busy={loading}
         className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 border-x border-[#262C33] lg:grid-cols-12"
       >
+        {accessGranted ? (
+          <>
         {/* COLUMN 1: 01 // LIVE CALL AND TRANSCRIPT */}
         <section
           aria-labelledby="panel-live-call"
@@ -1068,6 +1163,42 @@ export function JudgeDashboardPage({
             </div>
           </section>
         </div>
+          </>
+        ) : (
+          <section
+            aria-labelledby="panel-judge-access"
+            className="lg:col-span-12"
+          >
+            <div className="border-b border-[#262C33] bg-[#13171B] px-5 py-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#EFECE6]">
+              <h2 id="panel-judge-access">00 // JUDGE ACCESS</h2>
+            </div>
+
+            <div className="p-5">
+              <JudgePstnUnlockPanel
+                authorized={false}
+                maskedNumber={maskedSessionKey}
+                bearerTag={bearerTag}
+                restrictionMessage={restrictionMessage}
+                fallbackSessionKey={fallbackSessionKey ?? ""}
+                judgeKeyInput={judgeKeyInput}
+                onJudgeKeyChange={setJudgeKeyInput}
+                onUnlock={handleUnlock}
+                onLock={handleLock}
+                onSwitchToBrowserSession={
+                  fallbackSessionKey ? handleSwitchToBrowserSession : undefined
+                }
+                errorMessage={unlockError}
+                isSubmitting={unlockPending}
+              />
+
+              <p className="mt-4 max-w-2xl font-mono text-[10px] leading-[1.6] text-[#7C8792]">
+                The dashboard panels stay hidden until this session is
+                authorized. Sample transcript, trust, memory nodes, and latency
+                values are not shown for a locked session.
+              </p>
+            </div>
+          </section>
+        )}
       </main>
 
       {/* BOTTOM PRIVACY AND EXPORT RAIL */}
@@ -1076,7 +1207,7 @@ export function JudgeDashboardPage({
           <span className="min-w-0 break-words">{state.footer.left}</span>
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[#A6B0B9]">{state.footer.right}</span>
-            {sessionKey && (
+            {accessGranted && sessionKey && (
               <a
                 href={`/ending?session=${encodeURIComponent(sessionKey)}`}
                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-3 text-[11px] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
@@ -1090,7 +1221,7 @@ export function JudgeDashboardPage({
             >
               <span>System docs</span>
             </a>
-            {sessionKey && (
+            {accessGranted && sessionKey && (
               <a
                 href={`/api/session/transcript?key=${encodeURIComponent(
                   sessionKey,
@@ -1108,8 +1239,13 @@ export function JudgeDashboardPage({
             <button
               type="button"
               onClick={handleExport}
-              disabled={pendingAction === "export"}
+              disabled={!accessGranted || pendingAction === "export"}
               aria-busy={pendingAction === "export"}
+              title={
+                accessGranted
+                  ? "Download the session payload and transcript as JSON."
+                  : "Unlock this session before exporting."
+              }
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-3 text-[11px] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download

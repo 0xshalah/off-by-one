@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { enforceRateLimit } from "@/lib/api-rate-limit";
+import { authorizeSession } from "@/lib/auth-guard";
+import { loadConfig } from "@/lib/config";
 import { getOrCreateSession, resetSession } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -29,6 +32,29 @@ export async function POST(request: Request) {
       { status: 400, headers: NO_STORE },
     );
   }
+
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    parsed.data.sessionKey,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return NextResponse.json(auth.body, {
+      status: auth.status,
+      headers: NO_STORE,
+    });
+  }
+
+  const limited = enforceRateLimit(
+    request,
+    "/api/session/reset",
+    parsed.data.sessionKey,
+    10,
+    60_000,
+  );
+  if (limited) return limited;
 
   try {
     resetSession(parsed.data.sessionKey);

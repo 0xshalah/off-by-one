@@ -13,6 +13,10 @@ import {
   recordEvent,
   setCallState,
 } from "../../../../lib/db";
+import {
+  SESSION_COOKIE_NAME,
+  signSessionCookie,
+} from "../../../../lib/session-cookie";
 import { GET } from "./route";
 
 interface LiveBody {
@@ -36,11 +40,16 @@ interface LiveBody {
 let db: Database.Database;
 let tempDir = "";
 let originalDatabasePath: string | undefined;
+let originalCookieSecret: string | undefined;
+
+const TEST_COOKIE_SECRET = "test-live-cookie-secret";
 
 beforeAll(() => {
   tempDir = mkdtempSync(join(tmpdir(), "off-by-one-live-"));
   originalDatabasePath = process.env.DATABASE_PATH;
+  originalCookieSecret = process.env.SESSION_COOKIE_SECRET;
   process.env.DATABASE_PATH = join(tempDir, "test.db");
+  process.env.SESSION_COOKIE_SECRET = TEST_COOKIE_SECRET;
 
   db = openDatabase(":memory:");
   __setDbForTests(db);
@@ -53,12 +62,26 @@ afterAll(() => {
   } else {
     process.env.DATABASE_PATH = originalDatabasePath;
   }
+  if (originalCookieSecret === undefined) {
+    delete process.env.SESSION_COOKIE_SECRET;
+  } else {
+    process.env.SESSION_COOKIE_SECRET = originalCookieSecret;
+  }
   rmSync(tempDir, { recursive: true, force: true });
 });
 
 function request(key: string | null): Promise<Response> {
   const suffix = key === null ? "" : `?key=${encodeURIComponent(key)}`;
-  return GET(new Request(`http://localhost/api/session/live${suffix}`));
+  const headers: Record<string, string> = {};
+  if (key !== null) {
+    headers.cookie = `${SESSION_COOKIE_NAME}=${signSessionCookie(
+      key,
+      TEST_COOKIE_SECRET,
+    )}`;
+  }
+  return GET(
+    new Request(`http://localhost/api/session/live${suffix}`, { headers }),
+  );
 }
 
 describe("GET /api/session/live", () => {

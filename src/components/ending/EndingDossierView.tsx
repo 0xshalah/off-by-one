@@ -10,7 +10,11 @@ import {
   type EndingDisplayId,
   type EndingView,
 } from "@/lib/ending-view";
-import { resolveSessionKey } from "@/lib/session-key";
+import {
+  bootstrapSessionKey,
+  normalizeSessionKey,
+  resolveSessionKey,
+} from "@/lib/session-key";
 import {
   CHAPTER_TITLES,
   type CallStateRecord,
@@ -56,6 +60,26 @@ function errorFrom(value: unknown): string | null {
   if (!isRecord(value)) return null;
   const error = value.error;
   return typeof error === "string" && error.trim().length > 0 ? error : null;
+}
+
+/**
+ * Browser keys need the signed owner cookie before the summary read. PSTN keys
+ * never bootstrap: they are unlocked through the judge dashboard instead.
+ * Returns the key to fetch with, falling back to the original key on failure.
+ */
+async function resolveOwnerKey(key: string): Promise<string> {
+  if (!key.startsWith("client:web_")) return key;
+
+  try {
+    const bootstrapped: unknown = await bootstrapSessionKey(key);
+    if (typeof bootstrapped === "string") {
+      return normalizeSessionKey(bootstrapped) ?? key;
+    }
+  } catch {
+    // The summary fetch reports 401/403 if the owner cookie is still missing.
+  }
+
+  return key;
 }
 
 function isSummaryPayload(value: unknown): value is SummaryPayload {
@@ -297,23 +321,36 @@ export function EndingDossierView({
 
     const run = async () => {
       try {
+        const key = await resolveOwnerKey(resolved);
+        if (!active) return;
+
         const response = await fetch(
-          `/api/session/summary?key=${encodeURIComponent(resolved)}`,
-          { cache: "no-store" },
+          `/api/session/summary?key=${encodeURIComponent(key)}`,
+          { cache: "no-store", credentials: "same-origin" },
         );
         const body: unknown = await response.json().catch(() => null);
 
         if (!active) return;
 
+        if (response.status === 401 || response.status === 403) {
+          setLoad({
+            kind: "error",
+            key,
+            message:
+              "Session access required. Open the judge dashboard to unlock this session, or start a browser call to establish a zero-login browser session.",
+          });
+          return;
+        }
+
         if (response.status === 404) {
-          setLoad({ kind: "no-key", key: resolved });
+          setLoad({ kind: "no-key", key });
           return;
         }
 
         if (!response.ok) {
           setLoad({
             kind: "error",
-            key: resolved,
+            key,
             message:
               errorFrom(body) ??
               `${ENDING_COPY.errors.summaryFailed} (${response.status}).`,
@@ -324,7 +361,7 @@ export function EndingDossierView({
         if (!isSummaryPayload(body)) {
           setLoad({
             kind: "error",
-            key: resolved,
+            key,
             message: ENDING_COPY.errors.malformed,
           });
           return;
@@ -339,7 +376,7 @@ export function EndingDossierView({
           epilogue,
         });
 
-        setLoad({ kind: "ready", key: resolved, view });
+        setLoad({ kind: "ready", key, view });
       } catch (cause) {
         if (!active) return;
         setLoad({
@@ -387,6 +424,7 @@ export function EndingDossierView({
       const response = await fetch("/api/session/reset", {
         method: "POST",
         cache: "no-store",
+        credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionKey }),
       });

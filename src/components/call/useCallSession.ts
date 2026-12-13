@@ -19,7 +19,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
-import { ensureSessionKey, sessionIdentity } from "@/lib/session-key";
+import {
+  bootstrapSessionKey,
+  ensureSessionKey,
+  sessionIdentity,
+} from "@/lib/session-key";
 import {
   CHAPTER_TITLES,
   type CallStateRecord,
@@ -32,6 +36,7 @@ import type {
   CallStageEventType,
   CallStageMemory,
   CallStageMode,
+  CallStageRateLimit,
   CallStageTurn,
   CallStageViewProps,
   CallStageVolumes,
@@ -57,12 +62,14 @@ type ErrorSource = "live" | "simulation" | "voice" | "boot";
 type VoiceTokenResult =
   | { kind: "token"; token: string }
   | { kind: "not_configured" }
+  | { kind: "rate_limited"; retryAfterSeconds: number | null }
   | { kind: "rejected"; httpStatus: number; message: string };
 
 const POLL_INTERVAL_MS = 2_000;
 const DEFAULT_CHAPTER = 1;
 const DEFAULT_TRUST = 10;
 const DEFAULT_CODEC = "PCMU";
+const DEFAULT_RATE_LIMIT_SECONDS = 60;
 
 /** Calls are wired once even if Device and Call both report the same object. */
 const wiredCalls = new WeakSet<Call>();
@@ -83,6 +90,38 @@ function errorFrom(value: unknown): string | null {
   if (!isRecord(value)) return null;
   const error = value.error;
   return typeof error === "string" && error.trim().length > 0 ? error : null;
+}
+
+/**
+ * Reads the cooldown from a 429. Prefers the Retry-After header (seconds or
+ * HTTP-date), then a JSON `retryAfterSeconds` field. Returns null when the
+ * response carried no usable value so callers can apply the 60s default.
+ */
+function parseRetryAfter(response: Response, body: unknown): number | null {
+  const header = response.headers.get("Retry-After");
+  if (header) {
+    const seconds = Number(header.trim());
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds);
+
+    const dateMs = Date.parse(header);
+    if (Number.isFinite(dateMs)) {
+      const untilDate = Math.ceil((dateMs - Date.now()) / 1_000);
+      if (untilDate > 0) return untilDate;
+    }
+  }
+
+  if (isRecord(body)) {
+    const bodySeconds = body.retryAfterSeconds;
+    if (
+      typeof bodySeconds === "number" &&
+      Number.isFinite(bodySeconds) &&
+      bodySeconds > 0
+    ) {
+      return Math.ceil(bodySeconds);
+    }
+  }
+
+  return null;
 }
 
 function parseLivePayload(value: unknown): LivePayload | null {
@@ -114,7 +153,7 @@ async function requestVoiceToken(sessionKey: string): Promise<VoiceTokenResult> 
   try {
     response = await fetch(
       `/api/twilio/token?identity=${encodeURIComponent(sessionIdentity(sessionKey))}`,
-      { cache: "no-store" },
+      { cache: "no-store", credentials: "same-origin" },
     );
   } catch (cause) {
     return {
@@ -128,6 +167,14 @@ async function requestVoiceToken(sessionKey: string): Promise<VoiceTokenResult> 
   }
 
   if (response.status === 501) return { kind: "not_configured" };
+
+  if (response.status === 429) {
+    const body: unknown = await response.json().catch(() => null);
+    return {
+      kind: "rate_limited",
+      retryAfterSeconds: parseRetryAfter(response, body),
+    };
+  }
 
   if (!response.ok) {
     return {
@@ -286,6 +333,7 @@ export function useCallSession(options?: {
   const [simulationAvailable, setSimulationAvailable] = useState(false);
   const [simulationText, setSimulationText] = useState("");
   const [simulationSending, setSimulationSending] = useState(false);
+  const [rateLimit, setRateLimit] = useState<CallStageRateLimit | null>(null);
 
   const mountedRef = useRef(false);
   const bootIdRef = useRef(0);
@@ -302,12 +350,75 @@ export function useCallSession(options?: {
   const mutedRef = useRef(false);
   const simulationTextRef = useRef("");
   const sendingRef = useRef(false);
+  const rateLimitRef = useRef<CallStageRateLimit | null>(null);
   const errorSourceRef = useRef<ErrorSource | null>(null);
 
   const applyTransport = useCallback((next: CallTransport): void => {
     transportRef.current = next;
     setTransport(next);
   }, []);
+
+  const setRateLimitState = useCallback(
+    (next: CallStageRateLimit | null): void => {
+      rateLimitRef.current = next;
+      setRateLimit(next);
+    },
+    [],
+  );
+
+  /** Records a 429 and blocks new token/simulation requests until it clears. */
+  const applyRateLimit = useCallback(
+    (endpoint: string, retryAfterSeconds: number | null): void => {
+      const remainingSeconds = Math.max(
+        1,
+        Math.ceil(retryAfterSeconds ?? DEFAULT_RATE_LIMIT_SECONDS),
+      );
+      const totalWindowSeconds = Math.max(
+        remainingSeconds,
+        DEFAULT_RATE_LIMIT_SECONDS,
+      );
+
+      setRateLimitState({
+        remainingSeconds,
+        totalWindowSeconds,
+        detailText: `Rate limit exceeded on ${endpoint}`,
+      });
+      setStatusMessage(`Rate limited. Retry in ${remainingSeconds}s.`);
+    },
+    [setRateLimitState],
+  );
+
+  // One-second cooldown tick. Keyed on presence so the interval is not
+  // recreated on every decrement, and clears itself at zero.
+  const rateLimitActive = rateLimit !== null;
+  useEffect(() => {
+    if (!rateLimitActive) return;
+
+    const timer = window.setInterval(() => {
+      const current = rateLimitRef.current;
+      if (!current) return;
+      const nextSeconds = current.remainingSeconds - 1;
+      if (nextSeconds <= 0) {
+        setRateLimitState(null);
+        setStatusMessage((previous) =>
+          previous.startsWith("Rate limited.")
+            ? "Rate limit cleared. The line is ready."
+            : previous,
+        );
+        return;
+      }
+      setRateLimitState({ ...current, remainingSeconds: nextSeconds });
+      setStatusMessage((previous) =>
+        previous.startsWith("Rate limited.")
+          ? `Rate limited. Retry in ${nextSeconds}s.`
+          : previous,
+      );
+    }, 1_000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [rateLimitActive, setRateLimitState]);
 
   const refresh = useCallback(async (): Promise<void> => {
     const key = sessionKeyRef.current;
@@ -319,7 +430,7 @@ export function useCallSession(options?: {
     try {
       const response = await fetch(
         `/api/session/live?key=${encodeURIComponent(key)}`,
-        { cache: "no-store" },
+        { cache: "no-store", credentials: "same-origin" },
       );
       const body: unknown = await response.json().catch(() => null);
 
@@ -475,8 +586,25 @@ export function useCallSession(options?: {
       let device: Device | null = null;
 
       try {
-        const tokenResult = await requestVoiceToken(key);
+        // Bootstrap signs the key into a server HttpOnly cookie. A null result
+        // is non-fatal: the local key keeps the line working.
+        const bootKey = await bootstrapSessionKey(key);
         if (isCancelled()) return;
+        const activeKey = bootKey ?? key;
+        if (bootKey && bootKey !== key) {
+          sessionKeyRef.current = bootKey;
+          setSessionKey(bootKey);
+        }
+
+        const tokenResult = await requestVoiceToken(activeKey);
+        if (isCancelled()) return;
+
+        if (tokenResult.kind === "rate_limited") {
+          applyRateLimit("/api/twilio/token", tokenResult.retryAfterSeconds);
+          applyTransport("simulation");
+          setMode((current) => (current === "ended" ? current : "simulation"));
+          return;
+        }
 
         if (tokenResult.kind === "not_configured") {
           applyTransport("simulation");
@@ -552,10 +680,12 @@ export function useCallSession(options?: {
         device.on("tokenWillExpire", () => {
           void (async () => {
             if (isCancelled()) return;
-            const renewed = await requestVoiceToken(key);
+            const renewed = await requestVoiceToken(activeKey);
             if (isCancelled() || deviceRef.current !== device) return;
             if (renewed.kind === "token") {
               device?.updateToken(renewed.token);
+            } else if (renewed.kind === "rate_limited") {
+              applyRateLimit("/api/twilio/token", renewed.retryAfterSeconds);
             } else {
               setStatusMessage(
                 "Voice token refresh failed. The line may drop.",
@@ -617,7 +747,14 @@ export function useCallSession(options?: {
       }
     };
     // Callbacks below are stable useCallback values.
-  }, [initialKeyOption, applyTransport, attachCall, activateCall, handleCallEnded]);
+  }, [
+    initialKeyOption,
+    applyTransport,
+    applyRateLimit,
+    attachCall,
+    activateCall,
+    handleCallEnded,
+  ]);
 
   useEffect(() => {
     if (!sessionKey) return;
@@ -714,6 +851,14 @@ export function useCallSession(options?: {
   }, [live, callActive, endingReached]);
 
   const onAnswer = useCallback((): void => {
+    const activeLimit = rateLimitRef.current;
+    if (activeLimit) {
+      setStatusMessage(
+        `Rate limited. Retry in ${activeLimit.remainingSeconds}s.`,
+      );
+      return;
+    }
+
     const incoming = incomingCallRef.current;
     if (incoming) {
       setStatusMessage("Answering the incoming call.");
@@ -892,6 +1037,14 @@ export function useCallSession(options?: {
     const text = simulationTextRef.current.trim();
     if (!key || text.length === 0 || sendingRef.current) return;
 
+    const activeLimit = rateLimitRef.current;
+    if (activeLimit) {
+      setStatusMessage(
+        `Rate limited. Retry in ${activeLimit.remainingSeconds}s.`,
+      );
+      return;
+    }
+
     sendingRef.current = true;
     setSimulationSending(true);
     errorSourceRef.current = null;
@@ -902,10 +1055,20 @@ export function useCallSession(options?: {
         const response = await fetch("/api/simulate/turn", {
           method: "POST",
           cache: "no-store",
+          credentials: "same-origin",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ sessionKey: key, text }),
         });
         const body: unknown = await response.json().catch(() => null);
+
+        if (response.status === 429) {
+          // Keep the typed line so the caller can resend after the cooldown.
+          applyRateLimit(
+            "/api/simulate/turn",
+            parseRetryAfter(response, body),
+          );
+          return;
+        }
 
         if (!response.ok) {
           throw new Error(
@@ -936,7 +1099,7 @@ export function useCallSession(options?: {
         if (mountedRef.current) setSimulationSending(false);
       }
     })();
-  }, [refresh]);
+  }, [applyRateLimit, refresh]);
 
   const onUseSimulation = useCallback((): void => {
     applyTransport("simulation");
@@ -1000,6 +1163,7 @@ export function useCallSession(options?: {
     endingDelivered: live?.session.flags.endingDelivered === true,
     statusMessage,
     error,
+    rateLimit,
     simulationAvailable,
     simulationText,
     simulationSending,

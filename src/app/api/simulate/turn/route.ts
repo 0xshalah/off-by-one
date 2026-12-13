@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { enforceRateLimit } from "@/lib/api-rate-limit";
+import { authorizeSession } from "@/lib/auth-guard";
+import { loadConfig } from "@/lib/config";
 import {
   addMemoryNode,
   addTurn,
@@ -53,6 +56,29 @@ export async function POST(request: Request) {
 
   const { sessionKey, text } = parsed.data;
   const startedAt = Date.now();
+
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    sessionKey,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return NextResponse.json(auth.body, {
+      status: auth.status,
+      headers: NO_STORE,
+    });
+  }
+
+  const limited = enforceRateLimit(
+    request,
+    "/api/simulate/turn",
+    sessionKey,
+    30,
+    60_000,
+  );
+  if (limited) return limited;
 
   try {
     const session = getOrCreateSession(sessionKey);

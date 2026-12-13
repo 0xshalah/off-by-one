@@ -7,6 +7,7 @@
  */
 
 import { z } from "zod";
+import { authorizeSession } from "@/lib/auth-guard";
 import { isTwilioConfigured, loadConfig } from "@/lib/config";
 import {
   getCallState,
@@ -61,6 +62,20 @@ export async function GET(request: Request): Promise<Response> {
       { error: "A valid session key is required." },
       { status: 400, headers: NO_STORE },
     );
+  }
+
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    parsed.data,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return Response.json(auth.body, {
+      status: auth.status,
+      headers: NO_STORE,
+    });
   }
 
   const session = getSession(parsed.data);

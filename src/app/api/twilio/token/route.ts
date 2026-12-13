@@ -8,6 +8,8 @@
 
 import { z } from "zod";
 import twilio from "twilio";
+import { enforceRateLimit } from "../../../../lib/api-rate-limit";
+import { authorizeSession } from "../../../../lib/auth-guard";
 import { loadConfig, isTwilioConfigured } from "../../../../lib/config";
 
 export const runtime = "nodejs";
@@ -60,6 +62,30 @@ export async function GET(request: Request): Promise<Response> {
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
+
+  const sessionKey = `client:${parsed.data.identity}`;
+  const config = loadConfig();
+  const auth = authorizeSession(
+    request,
+    sessionKey,
+    config.sessionCookieSecret,
+    config.judgeAccessKey,
+  );
+  if (!auth.ok) {
+    return Response.json(auth.body, {
+      status: auth.status,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  const limited = enforceRateLimit(
+    request,
+    "/api/twilio/token",
+    sessionKey,
+    20,
+    60_000,
+  );
+  if (limited) return limited;
 
   let twilioReady = false;
   try {

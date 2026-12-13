@@ -73,3 +73,35 @@ export function ensureSessionKey(preferred?: string | null): string {
   storeSessionKey(resolved);
   return resolved;
 }
+
+/**
+ * Client-only. Asks the server to sign the session key into an HttpOnly cookie.
+ * Returns the server-confirmed key, or null when bootstrap is unavailable. A
+ * null result is not fatal: callers keep their local key and continue.
+ */
+export async function bootstrapSessionKey(
+  preferred?: string | null,
+): Promise<string | null> {
+  try {
+    const res = await fetch("/api/session/bootstrap", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionKey: preferred ?? undefined }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body: unknown = await res.json();
+    const key =
+      typeof body === "object" &&
+      body !== null &&
+      typeof (body as { sessionKey?: unknown }).sessionKey === "string"
+        ? (body as { sessionKey: string }).sessionKey
+        : null;
+    if (!key) return null;
+    storeSessionKey(key);
+    return key;
+  } catch {
+    return null;
+  }
+}

@@ -40,6 +40,16 @@ export interface CallStageVolumes {
   caller: number;
 }
 
+/**
+ * Active HTTP 429 cooldown. `detailText` names the endpoint that throttled so
+ * the banner and status line stay honest about where the limit applied.
+ */
+export interface CallStageRateLimit {
+  remainingSeconds: number;
+  totalWindowSeconds: number;
+  detailText: string;
+}
+
 export interface CallStageViewProps {
   /** Transport state drives the primary surface. */
   mode: CallStageMode;
@@ -60,6 +70,9 @@ export interface CallStageViewProps {
   endingDelivered: boolean;
   statusMessage: string | null;
   error: string | null;
+
+  /** Non-null while a 429 cooldown blocks new token or simulation requests. */
+  rateLimit: CallStageRateLimit | null;
 
   /** Simulation is the no-credential fallback and stays available. */
   simulationAvailable: boolean;
