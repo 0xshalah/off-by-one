@@ -308,3 +308,8 @@ body {
   content: "...";
   font-size: 9px;
 }
+
+/* Off by One: ROTARY-04 mascot stage. Inner edge tint only, no hardcoded hex. */
+.obo-mascot-vignette {
+  box-shadow: inset 0 0 32px 8px var(--obo-obsidian);
+}

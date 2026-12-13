@@ -57,6 +57,11 @@ export const HARD_SPECS: readonly HardSpec[] = [
     label: "Keypad input",
     value: "DTMF: FALSE",
   },
+  {
+    label: "Series instrument",
+    value: "ROTARY-04 / SERIES INSTRUMENT / NOT IN THE CALL PATH",
+    note: "A printer's mark, not a character. Text only on this page.",
+  },
 ] as const;
 
 export interface RouteRow {

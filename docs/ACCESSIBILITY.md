@@ -14,7 +14,7 @@ two audit scripts are new and read-only. A later wave applies the fixes below.
 | Tokens (`scripts/check-tokens.mjs`) | FAIL: 18 off-token colors, 69 occurrences | 1 |
 | Keyboard and focus | Mostly sound; 2 focus regressions, no skip link | n/a |
 | Landmarks and headings | One `<main>` per route; no banner on `/about` | n/a |
-| Motion | `prefers-reduced-motion` covered globally | n/a |
+| Motion | `prefers-reduced-motion` covered globally; mascot motion is opt-in | n/a |
 | Responsive | No clipping found; header and hero-height risks at 768-1366 | n/a |
 
 Headline findings:
@@ -259,12 +259,16 @@ Findings:
 | Acoustic bars | `OffByOneHero.tsx:276` | `motion-reduce:transition-none`, plus the global override |
 | Transcript auto-scroll | `CallExperience.tsx:223` | Uses `behavior: "auto"`, no smooth scroll |
 | Chapter selection | Rails use color only | No motion dependency |
+| Mascot Mechanism plate | `src/components/landing/switchboard/ProcessSection.tsx` | Still by default. User-initiated play with a visible pause control. `prefers-reduced-motion: reduce` and Save-Data keep the still. No autoplay. |
+| Mascot ending colophon | `src/components/ending/EndingDossierView.tsx` | Still only, rendered with `motion="none"`. No video element mounts. |
 
-Verdict: compliant. There is no autoplaying video, parallax, or infinite
-animation that ignores the preference. Speech synthesis is opt-in through the
-"Speak replies" checkbox (`CallExperience.tsx:486-494`) and is cancelled on
-unmount (`:216-218`), which satisfies the audio-control expectation for a
-voice experience.
+Verdict: compliant. There is still no autoplaying video, parallax, or infinite
+animation that ignores the preference. The mascot motion on the landing page is
+user initiated and has a visible pause control. Reduced motion and Save-Data keep
+the still. The ending colophon is a still and never mounts a video. Speech
+synthesis is opt-in through the "Speak replies" checkbox
+(`CallExperience.tsx:486-494`) and is cancelled on unmount (`:216-218`), which
+satisfies the audio-control expectation for a voice experience.
 
 Residual risk: third-party Twilio Voice SDK UI is not rendered by this repo and
 is not covered by `globals.css`. Test it manually when credentials are present.

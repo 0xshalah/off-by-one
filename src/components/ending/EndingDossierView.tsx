@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download, FileText, RotateCcw } from "lucide-react";
 import { OffByOneLogo } from "@/components/OffByOneLogo";
+import { MisdialMascotStage } from "@/components/mascot/MisdialMascotStage";
 import {
   buildEndingView,
   type EndingDisplayId,
@@ -628,6 +629,13 @@ export function EndingDossierView({
       : view.branch.projected
         ? ENDING_COPY.status.projected
         : ENDING_COPY.status.undelivered;
+    // Colophon caption follows the same delivered / projected / undelivered
+    // status split as the status line above. ASCII only.
+    const colophonCaption = view.delivered
+      ? "CASE ARCHIVED / ROTARY-04"
+      : view.branch.projected
+        ? "CASE PROJECTED / ROTARY-04"
+        : "ENDING NOT DELIVERED / ROTARY-04";
     const durationLabel =
       view.chapter === 5
         ? ENDING_COPY.stats.duration
@@ -867,6 +875,17 @@ export function EndingDossierView({
             <blockquote className="mt-4 break-words border border-[#262C33] bg-[#13171B] p-4 font-display text-sm leading-[1.7] text-[#C8D1D9]">
               {view.epilogue}
             </blockquote>
+
+            {/* Colophon only. Still image, no video, no farewell copy. */}
+            <div className="mt-4">
+              <MisdialMascotStage
+                variant="colophon"
+                caption={colophonCaption}
+                motion="none"
+                className="w-20 sm:w-24"
+              />
+            </div>
+
             <p className="mt-2 break-words font-mono text-[9.5px] leading-[1.6] text-[#7C8792]">
               {ENDING_COPY.epilogue.caption}
             </p>

@@ -25,6 +25,7 @@ logs/
 
 # handoff archives (the extracted kit folders are the source of truth)
 *.zip
+/off-by-one-mascot-misdial-kit/
 
 # misc
 .DS_Store

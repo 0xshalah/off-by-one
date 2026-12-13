@@ -1,3 +1,4 @@
+import { MisdialMascotStage } from "@/components/mascot/MisdialMascotStage";
 import data from "@/content/offbyone-landing.en.json";
 
 const SECTION = data.howItWorks;
@@ -31,6 +32,52 @@ export function ProcessSection() {
           <p className="mt-4 max-w-[72ch] font-display text-[15px] leading-[1.7] text-[#B8C1CA] sm:text-base">
             {SECTION.subheadline}
           </p>
+        </div>
+
+        <div
+          role="group"
+          aria-labelledby="rotary-04-heading"
+          className="grid grid-cols-1 border-b border-[#262C33] lg:grid-cols-12"
+        >
+          <div className="flex flex-col border-b border-[#262C33] p-5 sm:p-7 lg:col-span-5 lg:border-b-0 lg:border-r lg:p-8">
+            <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-[#A6B0B9] sm:text-[10px]">
+              <span
+                className="inline-block h-1.5 w-1.5 flex-none bg-[#C85A32]"
+                aria-hidden="true"
+              />
+              SERIES INSTRUMENT // ROTARY-04
+            </p>
+
+            <h3
+              id="rotary-04-heading"
+              className="mt-5 font-serif text-[28px] font-normal leading-[1.06] tracking-[-0.01em] text-[#EFECE6] sm:text-[32px] lg:text-[36px]"
+            >
+              A rotary dial. One wrong digit.{" "}
+              <em className="italic text-[#C85A32]">Five calls.</em>
+            </h3>
+
+            <p className="mt-6 border-t border-[#262C33] pt-3 font-mono text-[9px] uppercase leading-[1.9] tracking-[0.12em] text-[#7C8792]">
+              MATTE STEEL / BRASS / AMBER TUBE / KRAFT BOARD
+            </p>
+
+            <div className="mt-8 border-t border-[#262C33] pt-3 lg:mt-auto">
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#A6B0B9]">
+                {"BOX 04 / 8920 -> 8921"}
+              </p>
+              <p className="mt-2 inline-block border border-[#2E363E] px-2 py-1 font-mono text-[8px] uppercase tracking-[0.12em] text-[#7C8792]">
+                NOT IN THE CALL PATH
+              </p>
+            </div>
+          </div>
+
+          <div className="min-w-0 bg-[#13171B] p-4 sm:p-6 lg:col-span-7 lg:flex lg:items-center lg:p-6">
+            <MisdialMascotStage
+              variant="plate"
+              caption={null}
+              motion="play"
+              className="w-full"
+            />
+          </div>
         </div>
 
         <ol className="grid grid-cols-1 gap-px bg-[#262C33] sm:grid-cols-2 lg:grid-cols-3">

@@ -107,6 +107,7 @@ src/
     ending/                    /ending dossier and copy
     pstn/                      #call-pstn modal and launcher
     docs/                      /docs static architecture view and copy
+    mascot/                    still-first mascot component and asset manifest
     dashboard/                 /judge panels, transcript, graph, telemetry
     landing/switchboard/       Switchboard editorial landing
   content/                     canonical landing JSON
@@ -454,6 +455,9 @@ keeps its defaults until the first turn or relay setup creates the session.
 
 - `EndingDossierView.tsx` loads `/api/session/summary`, calls
   `buildEndingView`, and renders the summary, evidence, epilogue, and actions.
+  In the ready case view only, the epilogue column adds a ROTARY-04 colophon
+  still through `MisdialMascotStage` with `motion="none"`. Its caption follows
+  the delivered, projected, and undelivered split.
 - `ending.copy.ts` holds the labels, including `YOUR ENDING`, `PROJECTED`,
   `PREVIEW`, `NOT DELIVERED`, and the no-ending states.
 - `src/lib/ending-view.ts` is a pure mapper. It never reads the database, clock,
@@ -609,6 +613,25 @@ Behavioral contract. Exact export names are set by the implementation.
   into the view. A failed unlock renders as failed.
 - `src/components/security/security.types.ts` holds `SecurityAccessData` and its
   row types. Keep the builder and the view on the same contract.
+
+### 4.20 Mascot module
+
+`src/components/mascot/*` owns the still-first `MisdialMascotStage` component and
+the asset manifest. The mascot is a series instrument, not a character and not a
+call participant.
+
+- `ProcessSection.tsx` places the Mechanism plate on the landing page. Motion is
+  user initiated, has a visible pause control, and falls back to the still under
+  `prefers-reduced-motion` or Save-Data.
+- `EndingDossierView.tsx` places the epilogue colophon in the ready case view
+  only, as an 80 to 96 px still with `motion="none"`.
+- `/docs` carries one text line in the Hard specs rail and renders no mascot
+  image.
+- There is no mascot video in `/call`, `/judge`, or the demo. The mascot is not
+  in the call path.
+- Assets live in `public/assets/mascot/`. Provenance and license notes live in
+  `public/assets/mascot/PROVENANCE.md`. Placement and motion policy live in
+  `docs/MASCOT.md`.
 
 ## 5. Design system rules
 
