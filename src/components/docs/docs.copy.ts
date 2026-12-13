@@ -17,7 +17,7 @@ export const DOCS_SECTIONS = [
   { id: "schema", index: "03", label: "SQLite schema" },
   { id: "failover", index: "04", label: "Provider failover" },
   { id: "budget", index: "05", label: "Context budget" },
-  { id: "privacy", index: "06", label: "Privacy and TTL" },
+  { id: "privacy", index: "06", label: "Privacy and retention" },
   { id: "gaps", index: "07", label: "Known gaps" },
 ] as const satisfies readonly DocsSection[];
 
@@ -306,7 +306,7 @@ export const SCHEMA_TABLES: readonly SchemaTable[] = [
   },
   {
     name: "turns",
-    role: "Transcript rows plus per-turn timing. This is the table the 30-day text TTL names.",
+    role: "Transcript rows plus per-turn timing. This is the table the 30-day text policy names.",
     columns: [
       { name: "id", type: "INTEGER PRIMARY KEY AUTOINCREMENT" },
       { name: "session_key", type: "TEXT NOT NULL, FK sessions, ON DELETE CASCADE" },
@@ -568,7 +568,7 @@ export const KNOWN_GAPS = [
 
 export const FOOTER_CLAIMS = [
   "NO CALLER AUDIO STORED",
-  "30-DAY TEXT TTL WHEN PURGE RUNS",
+  "30-DAY TEXT POLICY WHEN PURGE RUNS",
   "MANUAL PURGE, SCHEDULE UNVERIFIED",
   "NODE.JS + TYPESCRIPT",
   "BETTER-SQLITE3 (WAL)",

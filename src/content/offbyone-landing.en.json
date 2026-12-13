@@ -59,7 +59,7 @@
     },
     "telemetryDefaults": {
       "lineStatus": "LIVE",
-      "audioRetention": "30-DAY TRANSCRIPT TTL"
+      "audioRetention": "30-DAY TEXT POLICY"
     }
   },
   "howItWorks": {
@@ -76,7 +76,7 @@
         "svgPath": "/assets/svg/diagram-01-dual-channel.svg",
         "imageAspect": "420/220",
         "imageAlt": "Dual-channel diagram: a browser Voice SDK leg and a PSTN phone leg converging on Twilio Conversation Relay",
-        "description": "Connect directly through your browser with no login via Twilio Voice JS SDK, or dial the dedicated PSTN phone line. A brief 2-second operator pre-roll handles disclosure before Mira picks up.",
+        "description": "Connect directly through your browser with no login via Twilio Voice JS SDK, or dial the dedicated PSTN phone line. A short operator pre-roll handles disclosure before Mira picks up.",
         "footerTag": "DUAL-CHANNEL ACCESS // NO LOGIN WALL"
       },
       {
@@ -112,7 +112,7 @@
     ],
     "stackFooter": {
       "stack": "STACK: TWILIO CONVERSATION RELAY | GEMINI 2.5 FLASH | ELEVENLABS FLASH v2.5 | SQLITE (WAL)",
-      "telemetry": "ISOLATION: CLIENT:WEB_UUID / E.164 | TRANSCRIPT TTL: 30 DAYS",
+      "telemetry": "ISOLATION: CLIENT:WEB_UUID / E.164 | TEXT POLICY: 30 DAYS",
       "ctaLabel": "Inspect Judge View",
       "ctaHref": "/judge"
     }
@@ -310,7 +310,7 @@
       "resetLabel": "Reset Memory State",
       "downloadLabel": "Export Transcript (.txt)"
     },
-    "footerLeft": "STRICT ISOLATION: SEPARATED BY SESSION UUID / E.164 | NO AUDIO RETENTION | 30-DAY TRANSCRIPT TTL",
+    "footerLeft": "STRICT ISOLATION: SEPARATED BY SESSION UUID / E.164 | NO AUDIO RETENTION | 30-DAY TEXT POLICY",
     "footerRight": "TRACK 2: THE VOICE-FIRST NPC // EVALUATION READY"
   },
   "faq": {
@@ -324,8 +324,8 @@
         "number": "01",
         "topic": "VOICE PRIVACY",
         "question": "Is my voice audio ever recorded or stored?",
-        "answer": "Never. Calls stream in real time through Twilio Conversation Relay and no audio recordings are written to disk. Only text transcripts are stored to power Mira's memory graph, with an automated 30-day TTL purge.",
-        "tag": "NO AUDIO STORED // 30-DAY TEXT TTL"
+        "answer": "Never. Calls stream in real time through Twilio Conversation Relay and no audio recordings are written to disk. Only text transcripts are stored to power Mira's memory graph, under a 30-day policy enforced by a manual purge script whose schedule is not yet verified.",
+        "tag": "NO AUDIO STORED // 30-DAY TEXT POLICY"
       },
       {
         "number": "02",
@@ -338,7 +338,7 @@
         "number": "03",
         "topic": "MEMORY & AI DISCLOSURE",
         "question": "How does Mira remember details without breaking character?",
-        "answer": "A brief 2-second operator pre-roll handles AI disclosure before Mira answers. Inside the call, an async SQLite memory pipeline injects typed facts and promises within a strict 1,800-token budget so recall stays natural.",
+        "answer": "A short operator pre-roll handles AI disclosure before Mira answers. Inside the call, an async SQLite memory pipeline injects typed facts and promises within a strict 1,800-token budget so recall stays natural.",
         "tag": "SQLITE MEMORY GRAPH // 5-CALL ARC"
       },
       {
@@ -397,7 +397,7 @@
     "hackathonEntry": "Twilio Voice AI Hackathon | Track 2: The Voice-First NPC",
     "resetLabel": "Reset Memory",
     "copyright": "OFF BY ONE. SERIALIZED VOICE FICTION. MIT LICENSE.",
-    "disclosure": "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ENABLED | NO AUDIO STORED | 30-DAY TTL",
+    "disclosure": "AI VOICE EXPERIENCE | LIVE TRANSCRIPT ENABLED | NO AUDIO STORED | 30-DAY TEXT POLICY",
     "buildMeta": "TWILIO VOICE AI HACKATHON // PRD v2.1"
   }
 }

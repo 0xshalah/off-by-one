@@ -200,7 +200,9 @@ export function CallStageView({
     mode === "simulation" || mode === "unavailable" ? "TEXT" : codec;
   const statusLabel =
     mode === "incoming"
-      ? COPY.status.incoming
+      ? incomingInvite
+        ? COPY.status.incoming
+        : COPY.status.ready
       : mode === "active"
         ? callActive
           ? COPY.status.active
@@ -214,7 +216,7 @@ export function CallStageView({
   const transcriptTurns = mode === "incoming" ? [] : turns;
   const transcriptEmpty =
     mode === "incoming"
-      ? COPY.incoming.transcriptEmpty
+      ? inviteCopy.transcriptEmpty
       : mode === "ended"
         ? COPY.ended.transcriptEmpty
         : mode === "unavailable"

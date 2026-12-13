@@ -45,6 +45,7 @@ export const CALL_STAGE_COPY = {
   },
   status: {
     incoming: "INCOMING",
+    ready: "READY",
     active: "ACTIVE",
     standby: "STANDBY",
     ended: "ENDED",
