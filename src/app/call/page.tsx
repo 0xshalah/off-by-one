@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import CallExperience from "@/components/CallExperience";
-import { CHAPTERS, type ChapterNumber } from "@/lib/types";
+import { CallPageClient } from "@/components/call/CallPageClient";
 
 export const metadata: Metadata = {
-  title: "Call 01 | Off by One",
+  title: "Off by One | Call",
   description:
-    "Open the line. A browser voice call or a text-based simulation of the Off by One landline experiment.",
+    "Pick up the kitchen landline and talk to Mira Halvorsen. Live transcript, voice or text simulation, and one persistent memory graph.",
+  robots: { index: false, follow: false },
 };
 
 interface CallPageProps {
@@ -17,20 +17,15 @@ function first(value: string | string[] | undefined): string | null {
   return value ?? null;
 }
 
-function parseChapter(value: string | null): ChapterNumber {
-  const parsed = Number.parseInt(value ?? "1", 10);
-  return (CHAPTERS as readonly number[]).includes(parsed)
-    ? (parsed as ChapterNumber)
-    : 1;
-}
-
 export default async function CallPage({ searchParams }: CallPageProps) {
   const params = await searchParams;
+  const sessionKey = first(params.session) ?? first(params.key);
+  const mode = first(params.mode);
 
   return (
-    <CallExperience
-      initialMode={first(params.mode)}
-      initialChapter={parseChapter(first(params.chapter))}
+    <CallPageClient
+      initialSessionKey={sessionKey}
+      initialPstnOpen={mode === "pstn"}
     />
   );
 }

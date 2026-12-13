@@ -1077,6 +1077,20 @@ export function JudgeDashboardPage({
             <span className="text-[#A6B0B9]">{state.footer.right}</span>
             {sessionKey && (
               <a
+                href={`/ending?session=${encodeURIComponent(sessionKey)}`}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-3 text-[11px] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+              >
+                <span>Ending dossier</span>
+              </a>
+            )}
+            <a
+              href="/docs"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-[#36404A] bg-[#161B20] px-3 text-[11px] text-[#EFECE6] transition-colors hover:border-[#C85A32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85A32]"
+            >
+              <span>System docs</span>
+            </a>
+            {sessionKey && (
+              <a
                 href={`/api/session/transcript?key=${encodeURIComponent(
                   sessionKey,
                 )}`}
