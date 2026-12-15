@@ -1,7 +1,7 @@
 # Twilio Setup Runbook - Off by One
 
 **Status:** Operator runbook, v0.2
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-15
 **Owner:** Telephony lead (placeholder: `<name>`)
 **Scope:** Twilio number, TwiML App, Conversation Relay, voice selection, geo
 permissions, billing guards, and end-to-end verification for the Twilio Voice AI
@@ -26,6 +26,11 @@ As of 2026-12-13:
 
 - No live Twilio call has been placed end to end (gap G1 in `docs/ROADMAP.md`).
 - No PSTN number has been provisioned (gap G4).
+- The $25 hackathon promo has been requested. Redemption in Billing and the
+  account upgrade are the next required console steps. Trial accounts do not
+  include Conversation Relay.
+- Conversation Relay requires accepting the Predictive and Generative AI/ML
+  Features Addendum in the Twilio Console before the first live call.
 - The TwiML and Conversation Relay XML are implemented in `src/app/twiml/voice/route.ts`.
 - Provider failover to Google TTS is implemented in `src/app/twiml/after/route.ts`.
 - Browser callback is implemented in `src/app/api/judge/callback/route.ts`, with
@@ -58,18 +63,22 @@ As of 2026-12-13:
 1. A Twilio account owned by the submitter, with the account SID and auth token
    available in the Console dashboard.
 2. The account upgraded from trial to paid. Trial accounts play a trial message,
-   restrict outbound destinations, and can fail judging calls. Do not submit on a
-   trial account.
-3. A card on file before 2027-01-24. The $25 promo credit expires on
-   2027-01-25 17:00 PT and does not guarantee continuity through judging.
-4. The app deployed at `https://<app-domain>` with:
+   restrict outbound destinations, and do not include Conversation Relay. Redeem
+   the $25 promo code in Billing, then upgrade.
+3. Accept the Predictive and Generative AI/ML Features Addendum in the Console:
+   Communications > Voice > Settings > Privacy & Security. Conversation Relay
+   requires this acceptance even after the account is upgraded.
+4. A card or sufficient promo balance on file before 2027-01-24. The $25 promo
+   credit expires on 2027-01-25 17:00 PT and does not guarantee continuity
+   through judging.
+5. The app deployed at `https://<app-domain>` with:
    - `PUBLIC_BASE_URL=https://<app-domain>`
    - `RELAY_WS_URL=wss://<app-domain>/ws`
    - a working TLS certificate for both HTTPS and WSS on the same origin
    - the relay reachable through the reverse proxy at `/ws`
-5. The deployment runbook in `docs/OPERATIONS.md` completed, including the
+6. The deployment runbook in `docs/OPERATIONS.md` completed, including the
    persistent volume at `/data`.
-6. A test phone on a US or CA carrier, and a second device with a browser and
+7. A test phone on a US or CA carrier, and a second device with a browser and
    microphone for the WebRTC leg.
 
 If `get /api/twilio/token` returns `501 twilio_not_configured`, at least one of
@@ -248,7 +257,8 @@ The emitted shape is:
   <Say voice="Polly.Matthew-Neural">Off by One. AI voice experience. Live transcript enabled; no audio is stored.</Say>
   <Play>https://<app-domain>/audio/ringback-cc0.mp3</Play>
   <Connect action="https://<app-domain>/twiml/after">
-    <ConversationRelay dtmfDetection="false"
+    <ConversationRelay applicationReconnect="true"
+      dtmfDetection="false"
       hints="Off by One,Mira,Halvorsen,archivist,landline"
       interruptSensitivity="<chapter-value>"
       speechModel="nova-3-general"
@@ -292,18 +302,21 @@ call leg; it changes the next call leg and the server-side pacing. The Judge
 Dashboard displays the stored config. Do not claim live mid-call attribute
 updates in the demo unless they are implemented and observed.
 
-### Optional attributes to verify before enabling
+### Optional attributes
 
-PRD section 6.1 requires schema verification during the spine sprint
-(2026-12-15 to 2026-12-17) before enabling any of these optional attributes:
+`applicationReconnect="true"` is implemented in both TwiML routes and covered by
+the API integration test. Twilio documents it as the switch that lets
+Conversation Relay buffer and replay events after a WebSocket drop instead of
+ending the call with a `failed` status.
+
+The remaining optional attributes are still not enabled:
 
 - `echoPromptFiltering`
-- `applicationReconnect`
 - `speechTimeout`
 
-**Status:** planned verification. Do not add them to production XML until the
-Twilio Conversation Relay schema confirms the exact names and accepted values. A
-wrong attribute can cause a TwiML error that drops the call.
+Do not add them to production XML until the Twilio Conversation Relay schema
+confirms the exact names and accepted values. A wrong attribute can cause a
+TwiML error that drops the call.
 
 ## 6.1 Webhook authenticity and the To allowlist
 
@@ -325,6 +338,14 @@ This means a real Twilio request must carry a valid signature once the auth toke
 is configured. A local `curl -X POST /twiml/voice` without a signature works only
 while the auth token is empty, and it returns `403` on a deployed instance with
 the token set. That is expected, not a regression.
+
+**WebSocket gap.** Twilio also sends `X-Twilio-Signature` on the initial
+Conversation Relay WebSocket handshake. The relay does not validate that header
+yet. Call sockets are accepted from anyone who knows a session key, while the
+browser judge feed uses the same `/ws` endpoint without a Twilio signature. This
+is a pre-submission hardening item, not a blocker for the first rehearsal. The
+fix is to validate only handshakes that carry a `session` parameter and exempt
+`?role=judge`, or to move the judge feed behind its own authenticated endpoint.
 
 `/twiml/voice` then applies the `To` allowlist:
 
