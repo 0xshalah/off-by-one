@@ -41,6 +41,10 @@ Fill every field. A missing field can reject the entry before a judge ever calls
 
 ### 1.1 "Built with" tags
 
+Twilio submission gate: a trial account cannot run Conversation Relay. Request
+the $25 promo code, redeem it in Billing, and upgrade the account before the
+first live call. Do not wait until the Dec 23 to Jan 4 holiday freeze.
+
 Use the tags that match the shipped code. Do not tag a tool that is not in the
 build.
 
@@ -61,7 +65,7 @@ Required:
 - SQLite
 - Tailwind CSS
 - Caddy
-- Fly.io or Railway (whichever ships)
+- Northflank (Sandbox, 0.5 vCPU / 1 GB, 1 GiB volume); Fly.io is the fallback
 - Docker
 
 Optional only if true at submission:

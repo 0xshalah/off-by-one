@@ -229,7 +229,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 | --- | --- |
 | Twilio promo credit | $25, requested before the Dec 23 - Jan 4 holiday freeze; expires Jan 25, 2027 17:00 PT |
 | Real top-up | $20 plus card on file by Jan 24, 2027, so the app and number stay live through judging |
-| Hosting | One Fly.io or Railway instance with a persistent disk, about $5/month |
+| Hosting | One Northflank Sandbox service (0.5 vCPU / 1 GB) with a 1 GiB persistent volume, inside the $20 monthly allowance; Fly.io remains the fallback |
 | Voice | Google Neural2 during development; ElevenLabs Flash v2.5 for the demo and judging window, auto-fallback to Google at 85 percent of quota |
 | LLM | Gemini 2.5 Flash, pennies per hundred calls, with hard provider spending caps |
 

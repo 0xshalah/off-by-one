@@ -246,7 +246,7 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 | **Post-Promo Real Top-Up** | **$20 real balance + card on file by Jan 24, 2027** so the app and number remain live throughout judging (**Feb 4-16, 2027**). |
 | **Voice TTS Cost Control** | Google Neural2 during dev/iteration; ElevenLabs Flash v2.5 enabled for Demo Video + Judge Mode / active judging window (monitor character quota; auto-fallback to Google if quota hits 85%). |
 | **LLM Cost** | Gemini 2.5 Flash (typically pennies per hundred calls) + GPT-4o-mini fallback, with hard spending caps set on provider dashboards. |
-| **Hosting** | Single Fly.io or Railway instance with persistent disk for SQLite (~$5/mo). |
+| **Hosting** | Single Northflank Sandbox service with a 1 GiB persistent disk for SQLite, inside the $20 monthly allowance. Fly.io is the fallback. |
 
 ---
 
