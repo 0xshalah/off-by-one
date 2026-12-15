@@ -1,10 +1,14 @@
 # Off by One - Deployment Runbook
 
-> **Host note:** Northflank is the recommended free demo host (Sandbox
-> allowance, always-on instance, persistent volume, WebSockets,
-> `asia-southeast`). See `docs/DEPLOYMENT_NORTHFLANK.md` for the Northflank
-> runbook. The rest of this document is the Fly.io runbook, which remains a
-> working fallback.
+> **Host note:** Railway Free is the primary no-credit-card host: 0.5 GB RAM
+> and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit
+> that stops the service when exhausted, no custom domain, likely US region,
+> and tested at 512 MB with a 275 MB simulation only, not a live deploy. See
+> `docs/DEPLOYMENT_RAILWAY.md`. Northflank (Sandbox allowance, always-on
+> instance, persistent volume, WebSockets, `asia-southeast`) is the more
+> reliable fallback when a card is available; see
+> `docs/DEPLOYMENT_NORTHFLANK.md`. The rest of this document is the Fly.io
+> runbook, which remains a working paid fallback.
 
 **Status:** written against the D9 architecture (one container, Caddy, one
 SQLite volume). The container image has **not** been built or run in this
@@ -419,7 +423,7 @@ docker logs -f obo
 
 - `SIMULATION_MODE=1` runs the whole state machine without Twilio or LLM keys.
 - The named volume `obo-data` keeps `/data/off-by-one.db` between containers.
-- Caddy is always on 8080 inside the image; only the published port changes.
+- Caddy binds `PUBLIC_PORT` inside the image, which is the platform `PORT` when one is injected and 8080 otherwise. Only the published port changes.
 - Stop with `docker stop obo`. The supervisor forwards SIGTERM, so the exit is
   clean, not a forced kill.
 
@@ -427,7 +431,7 @@ Debugging shortcuts on a host with a production build:
 
 ```bash
 npm run build
-SKIP_CADDY=1 PORT=3000 node scripts/start-all.mjs   # Next + relay only
+SKIP_CADDY=1 APP_PORT=3000 RELAY_PORT=8081 node scripts/start-all.mjs   # Next + relay only
 node scripts/healthcheck.mjs http://127.0.0.1:3000/api/health
 ```
 
@@ -437,9 +441,11 @@ node scripts/healthcheck.mjs http://127.0.0.1:3000/api/health
 
 ## 15. Railway alternative
 
-Railway can host the same image with the same volume contract. It is a fallback
-for Fly, not a second production target; run one or the other, never both
-against the same judge instructions.
+Railway Free is now the primary no-credit-card host. It can run the same image
+with the same volume contract. The dedicated runbook with the current limits and
+caveats is `docs/DEPLOYMENT_RAILWAY.md`. Northflank is the more reliable
+fallback when a card is available, and Fly remains the paid fallback. Run one
+platform at a time, never two against the same judge instructions.
 
 1. New Project > Deploy from GitHub repo. Railway detects the `Dockerfile`.
 2. Add a volume and mount it at `/data`.
@@ -454,9 +460,11 @@ against the same judge instructions.
 8. Point the Twilio Voice URL at `https://<app>.up.railway.app/twiml/voice` and
    re-run sections 7 and 9.
 
-Railway sleeps and redeploys differently from Fly. If the app scales to zero,
-the first call after idle is slow; keep the service warm during judging or stay
-on Fly.
+Railway Free has 0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes
+idle, and stops the service when the $5 monthly usage credit is exhausted. The first
+call after idle is slow; test the cold start and use Northflank with a card, or
+stay on Fly, if the wake time is too high for Twilio's 15 second webhook budget.
+A 512 MB run with a 275 MB simulation has been tested, not a live deploy.
 
 ---
 

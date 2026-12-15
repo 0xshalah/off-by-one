@@ -52,7 +52,17 @@
         },
         {
           "name": "PORT",
+          "value": "8080",
+          "secret": false
+        },
+        {
+          "name": "APP_PORT",
           "value": "3000",
+          "secret": false
+        },
+        {
+          "name": "PUBLIC_PORT",
+          "value": "8080",
           "secret": false
         },
         {

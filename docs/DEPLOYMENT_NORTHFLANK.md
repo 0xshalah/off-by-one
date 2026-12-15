@@ -8,16 +8,18 @@ Treat the first deploy as a rehearsal.
 `Caddyfile`, `docs/TWILIO_SETUP.md`, `deploy/northflank-service.json`,
 `deploy/northflank-volume.json`.
 
-Northflank is the recommended free demo host for this project. Fly.io remains a
-working fallback; see section 9.
+Northflank is the more reliable fallback when a card is available. Railway Free
+is the primary no-credit-card host; see `docs/DEPLOYMENT_RAILWAY.md`. Fly.io
+remains the existing paid fallback; see section 9.
 
 ---
 
 ## 1. Why Northflank
 
-- Free Sandbox allowance that is enough for a small always-on demo service, so
-  the hackathon build can stay up without a credit card surcharge at the
-  $12 tier.
+- Free Sandbox allowance that is enough for a small always-on demo service. A
+  payment method is still required to run outside the strict sandbox limits;
+  Railway Free is the no-card option, and this runbook is the more reliable
+  fallback when a card is available.
 - Always-on instances. No scale-to-zero cold start in front of a judge.
 - Persistent volumes attached to the service, which SQLite needs.
 - WebSocket support on the public HTTP port, which the Conversation Relay
@@ -35,7 +37,8 @@ plain HTTP.
 ## 2. Cost and resource math
 
 Prices below are the published Northflank rates used for this plan. Confirm
-them in the Northflank console before you commit; rates can change.
+them in the Northflank console before you commit; rates can change. This
+section prices the paid fallback, not the primary Railway Free path.
 
 | Item | Setting | Cost |
 | --- | --- | --- |
@@ -171,7 +174,8 @@ Northflank assigns, or with your custom domain. Use no trailing slash anywhere.
 | Variable | Value | Notes |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Required by Next and by the Caddy proxy setup. |
-| `PORT` | `3000` | Internal Next.js port. Not public. |
+| `PORT` | `8080` | Public HTTP port that Caddy binds. Northflank terminates TLS in front of it. |
+| `APP_PORT` | `3000` | Internal Next.js port. Not public. |
 | `RELAY_PORT` | `8081` | Internal relay port. Not public. |
 | `DATABASE_PATH` | `/data/off-by-one.db` | Must be inside the mounted volume. |
 | `METRICS_PATH` | `/data/metrics.jsonl` | Must be inside the mounted volume. |
@@ -282,10 +286,12 @@ section 2 is about $12.12 per month of the free allowance.
 
 ## 9. Rollback
 
-Fly.io remains the fallback. `fly.toml` and `docs/DEPLOYMENT.md` are kept in
-sync with the same image and the same environment contract.
+Railway Free is the primary no-card host and Fly.io is the paid fallback.
+`fly.toml` and `docs/DEPLOYMENT.md` are kept in sync with the same image and the
+same environment contract. To move to Railway instead, follow
+`docs/DEPLOYMENT_RAILWAY.md` and retarget the same two Twilio URLs.
 
-To roll back:
+To roll back to Fly:
 
 1. Deploy or confirm the Fly app from `docs/DEPLOYMENT.md`.
 2. Point the Twilio number Voice URL and the TwiML App Voice URL back to
@@ -337,4 +343,5 @@ two deployments will both accept webhooks and split sessions unpredictably.
 | `.dockerignore` | Keeps design kits, archives, data and env files out of the build context. |
 | `Dockerfile` | One container: Next, relay, Caddy, public port 8080. |
 | `Caddyfile` | Routes `/ws*` to the relay and everything else to Next. |
-| `docs/DEPLOYMENT.md` | Fly.io runbook and the fallback path. |
+| `docs/DEPLOYMENT_RAILWAY.md` | Railway Free runbook, the primary no-credit-card host. |
+| `docs/DEPLOYMENT.md` | Fly.io runbook, the paid fallback, and the shared container contract. |

@@ -65,7 +65,7 @@ Required:
 - SQLite
 - Tailwind CSS
 - Caddy
-- Northflank (Sandbox, 0.5 vCPU / 1 GB, 1 GiB volume); Fly.io is the fallback
+- Railway Free (no card, 0.5 GB volume); Northflank fallback
 - Docker
 
 Optional only if true at submission:

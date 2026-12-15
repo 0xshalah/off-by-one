@@ -246,7 +246,7 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 | **Post-Promo Real Top-Up** | **$20 real balance + card on file by Jan 24, 2027** so the app and number remain live throughout judging (**Feb 4-16, 2027**). |
 | **Voice TTS Cost Control** | Google Neural2 during dev/iteration; ElevenLabs Flash v2.5 enabled for Demo Video + Judge Mode / active judging window (monitor character quota; auto-fallback to Google if quota hits 85%). |
 | **LLM Cost** | Gemini 2.5 Flash (typically pennies per hundred calls) + GPT-4o-mini fallback, with hard spending caps set on provider dashboards. |
-| **Hosting** | Single Northflank Sandbox service with a 1 GiB persistent disk for SQLite, inside the $20 monthly allowance. Fly.io is the fallback. |
+| **Hosting** | Railway Free as the primary no-credit-card host (0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit that stops the service when exhausted, no custom domain, likely US region; tested at 512 MB with a 275 MB simulation only). Northflank Sandbox (0.5 vCPU / 1 GB, 1 GiB volume, always on) is the more reliable fallback when a card is available; Fly.io is the paid fallback. |
 
 ---
 

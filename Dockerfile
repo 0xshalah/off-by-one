@@ -1,8 +1,14 @@
 # Off by One production image.
 #
 # Decision D9: one container, one public port, one SQLite volume.
-#   Caddy :8080  --- /ws ---------> relay :8081 (internal)
-#                --- everything --> Next.js :3000 (internal)
+#   Caddy :$PUBLIC_PORT --- /ws ---------> relay :$RELAY_PORT (internal)
+#                        --- everything --> Next.js :$APP_PORT (internal)
+#
+# Port contract: the platform owns the public port (Railway/Render inject PORT,
+# Fly/Northflank set PUBLIC_PORT) and start-all.mjs makes Caddy listen there.
+# Next and the relay always get private ports, so no process races Caddy for
+# the public one. Deliberately no PORT/PUBLIC_PORT default in this image: an
+# unset platform falls back to 8080 inside start-all.mjs.
 #
 # The relay runs through `tsx` because src/server/relay.ts is TypeScript, so the
 # runtime image keeps the node_modules produced by `npm ci`. Pruning devDeps
@@ -52,7 +58,7 @@ FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production \
-    PORT=3000 \
+    APP_PORT=3000 \
     RELAY_PORT=8081 \
     DATABASE_PATH=/data/off-by-one.db \
     METRICS_PATH=/data/metrics.jsonl \
@@ -81,9 +87,10 @@ COPY Caddyfile ./Caddyfile
 # post-submission hardening item.
 EXPOSE 8080
 
-# Probe through Caddy on the public port. The exec form avoids a shell and keeps
-# the check honest about the same path Fly and users hit.
+# Probe through Caddy on the public port. The exec form avoids a shell, and the
+# script derives the URL itself (PORT, else 8080), so the image never hardcodes
+# a platform-specific port.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "scripts/healthcheck.mjs", "http://127.0.0.1:8080/api/health"]
+  CMD ["node", "scripts/healthcheck.mjs"]
 
 CMD ["node", "scripts/start-all.mjs"]

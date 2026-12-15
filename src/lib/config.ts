@@ -66,7 +66,7 @@ export interface AppConfig {
 }
 
 const DEFAULT_PUBLIC_BASE_URL = "http://localhost:3000";
-const DEFAULT_RELAY_WS_URL = "ws://localhost:8080";
+const DEFAULT_RELAY_WS_URL = "ws://localhost:8081";
 const DEFAULT_DATABASE_PATH = "./data/off-by-one.db";
 const DEFAULT_METRICS_PATH = "./data/metrics.jsonl";
 const DEFAULT_TTS_PROVIDER = "ElevenLabs";
@@ -146,7 +146,7 @@ export function loadConfig(): AppConfig {
     publicBaseUrl: publicBaseUrl(),
     relayWsUrl: relayWsUrl(),
     port: parsePort(env("PORT"), 3000),
-    relayPort: parsePort(env("RELAY_PORT"), 8080),
+    relayPort: parsePort(env("RELAY_PORT"), 8081),
     databasePath,
     metricsPath,
     simulationMode: env("SIMULATION_MODE") !== "0",

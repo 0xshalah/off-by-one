@@ -49,7 +49,7 @@ Run `npm run dev` and `npm run relay` side by side in two terminals; run `npm te
 With `npm run relay` running in another terminal, exercise the Conversation Relay protocol end to end:
 
 ```bash
-RELAY_PORT=8080 DATABASE_PATH=./data/off-by-one.db node scripts/smoke-relay.mjs
+RELAY_PORT=8081 DATABASE_PATH=./data/off-by-one.db node scripts/smoke-relay.mjs
 ```
 
 The script sends a `setup`, reads the chapter opening line, sends one `prompt`, and confirms the streamed `text` chunks, the persisted caller and Mira turns, at least one memory node, and the judge broadcast feed.
@@ -64,6 +64,29 @@ Simulation mode swaps every external provider for a deterministic local adapter:
 - latency samples are synthetic but flow through the same telemetry code path.
 
 The state machine, SQLite memory graph, trust math, gates, endings, reset, and judge dashboard are the real implementations. Set `SIMULATION_MODE=0` and fill in the provider keys in `.env.local` to use live Twilio, Gemini, and ElevenLabs.
+
+---
+
+## Deployment
+
+Local development stays on `http://localhost:3000` with `npm run dev` plus
+`npm run relay`. For a hosted demo, the host order is:
+
+1. Railway Free, the primary no-credit-card host. Runbook:
+   `docs/DEPLOYMENT_RAILWAY.md`.
+2. Northflank, the more reliable fallback when a card is available. Runbook:
+   `docs/DEPLOYMENT_NORTHFLANK.md`.
+3. Fly.io, the existing paid fallback. Runbook: `docs/DEPLOYMENT.md`.
+
+Railway Free caveats, stated plainly: 0.5 GB RAM and a 0.5 GB volume, the
+service sleeps after 5 to 10 minutes idle, the $5 monthly usage credit stops the
+service when exhausted, there is no custom domain, and the region is likely US.
+It has been tested at 512 MB with a 275 MB simulation only. No live Railway
+deploy and no live Twilio call is claimed here.
+
+The container port contract is the same on every host: `PORT=8080` is the only
+public port and Caddy binds it, `APP_PORT=3000` is the internal Next.js port,
+and `RELAY_PORT=8081` is the internal relay port.
 
 ---
 
@@ -229,7 +252,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 | --- | --- |
 | Twilio promo credit | $25, requested before the Dec 23 - Jan 4 holiday freeze; expires Jan 25, 2027 17:00 PT |
 | Real top-up | $20 plus card on file by Jan 24, 2027, so the app and number stay live through judging |
-| Hosting | One Northflank Sandbox service (0.5 vCPU / 1 GB) with a 1 GiB persistent volume, inside the $20 monthly allowance; Fly.io remains the fallback |
+| Hosting | Railway Free is the primary no-credit-card host: 0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit that stops the service when exhausted, no custom domain, and likely a US region. Northflank (0.5 vCPU / 1 GB, 1 GiB volume, always on) is the more reliable fallback when a card is available; Fly.io is the existing paid fallback. See `docs/DEPLOYMENT_RAILWAY.md`. |
 | Voice | Google Neural2 during development; ElevenLabs Flash v2.5 for the demo and judging window, auto-fallback to Google at 85 percent of quota |
 | LLM | Gemini 2.5 Flash, pennies per hundred calls, with hard provider spending caps |
 

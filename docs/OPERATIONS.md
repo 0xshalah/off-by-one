@@ -20,9 +20,9 @@ requires console setup, blocked.
 
 | Component | Port | Health signal | Failure impact |
 | --- | --- | --- | --- |
-| Caddy | 8080 internal; platform edge 443 and 80 | `curl -I https://<app-domain>`, `curl -s http://127.0.0.1:8080/api/health` | Nothing is reachable |
+| Caddy | `PUBLIC_PORT` (platform `PORT`, otherwise 8080) internal; platform edge 443 and 80 | `curl -I https://<app-domain>`, `curl -s http://127.0.0.1:8080/api/health` | Nothing is reachable |
 | Next.js | 3000 internal | `GET /` 200, `GET /api/health` 200 | Judge UI, tokens, reset, seed fail |
-| Relay | `RELAY_PORT` (default 8080 locally, 8081 in the target single-container layout) | TCP connect, `[relay] listening` log, WSS upgrade | Calls connect then go silent |
+| Relay | `RELAY_PORT` (default 8081 locally and in the target single-container layout) | TCP connect, `[relay] listening` log, WSS upgrade | Calls connect then go silent |
 | SQLite | `/data/off-by-one.db` | `PRAGMA quick_check`, file exists | State, memory, transcripts fail |
 | Metrics | `/data/metrics.jsonl` | Appends on each turn, file grows | Latency history lost, calls unaffected |
 | Twilio number | external | Test call, Console Debugger | PSTN entry point dead |

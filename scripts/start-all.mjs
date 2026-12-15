@@ -3,16 +3,26 @@
  * Production supervisor for the single Off by One container (decision D9).
  *
  * Starts three processes and keeps them together:
- *   - Next.js on PORT (default 3000, internal, not published)
+ *   - Next.js on APP_PORT (default 3000, internal, not published)
  *   - the Conversation Relay on RELAY_PORT (default 8081, internal, not published)
- *   - Caddy on :8080, the only public listener
+ *   - Caddy on PUBLIC_PORT, else the platform PORT, else 8080 (only public listener)
+ *
+ * Port contract shared by Railway, Northflank, Fly and Render:
+ *   PUBLIC_PORT  public listener for Caddy. An explicit PUBLIC_PORT (Fly,
+ *                Northflank) wins; otherwise we use the platform-injected PORT
+ *                (Railway, Render); with neither set we fall back to 8080.
+ *                Either way the platform's public PORT ends up on Caddy only.
+ *   APP_PORT     internal Next.js port. Never the platform PORT.
+ *   RELAY_PORT   internal relay port.
+ * Next is spawned with -p APP_PORT *and* PORT=APP_PORT, so it can never race
+ * Caddy for the platform's public port.
  *
  * Local checks can skip a process:
  *   SKIP_CADDY=1 node scripts/start-all.mjs   (Next + relay only)
  *   SKIP_RELAY=1 node scripts/start-all.mjs   (Next + Caddy only)
  *
  * Any child that exits tears the group down. A non-zero exit is reported as
- * exit 1 so Fly and Docker restart the machine.
+ * exit 1 so Fly, Railway, Northflank, Render and Docker restart the machine.
  */
 
 import { spawn } from "node:child_process";
@@ -21,8 +31,14 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const PORT = process.env.PORT || "3000";
+
+// Public port: an explicit PUBLIC_PORT (Fly, Northflank) wins; otherwise the
+// platform-injected PORT (Railway, Render) is the public port; bare containers
+// default to 8080.
+const PUBLIC_PORT = process.env.PUBLIC_PORT || process.env.PORT || "8080";
+const APP_PORT = process.env.APP_PORT || "3000";
 const RELAY_PORT = process.env.RELAY_PORT || "8081";
+
 const CADDY_BIN = process.env.CADDY_BIN || "caddy";
 const SHUTDOWN_TIMEOUT_MS = 8000;
 
@@ -155,7 +171,16 @@ if (!skipRelay && !existsSync(relayEntry)) {
   process.exit(1);
 }
 
-spawnChild("next", process.execPath, [nextBin, "start", "-p", PORT]);
+// Log the resolved contract before anything binds, so a port clash is obvious
+// from the first lines of the deploy log.
+log(
+  `ports: public=${PUBLIC_PORT} (Caddy) app=${APP_PORT} (Next) relay=${RELAY_PORT} (relay)`,
+);
+
+spawnChild("next", process.execPath, [nextBin, "start", "-p", APP_PORT], {
+  // Override the platform PORT so Next never binds the public listener.
+  PORT: APP_PORT,
+});
 
 if (skipRelay) {
   log("SKIP_RELAY=1, not starting the relay");
@@ -168,11 +193,10 @@ if (skipRelay) {
 if (skipCaddy) {
   log("SKIP_CADDY=1, not starting Caddy");
 } else {
-  spawnChild("caddy", CADDY_BIN, [
-    "run",
-    "--config",
-    "./Caddyfile",
-    "--adapter",
-    "caddyfile",
-  ]);
+  spawnChild(
+    "caddy",
+    CADDY_BIN,
+    ["run", "--config", "./Caddyfile", "--adapter", "caddyfile"],
+    { PUBLIC_PORT, APP_PORT, RELAY_PORT },
+  );
 }

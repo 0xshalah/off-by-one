@@ -1,9 +1,17 @@
 # Off by One edge proxy (decision D9).
 #
-# Caddy listens on the container's only public port. TLS is terminated by the
-# platform in front of us (Fly.io edge, or Railway's proxy), which forwards
-# plain HTTP to :8080, so this config speaks HTTP only and never tries to
-# provision certificates.
+# Caddy is the container's only public listener. TLS is terminated by the
+# platform in front of us (Railway's proxy, Fly.io edge, Northflank, Render),
+# which forwards plain HTTP to the public port, so this config speaks HTTP only
+# and never tries to provision certificates.
+#
+# Port contract (see scripts/start-all.mjs):
+#   PUBLIC_PORT  public listener. Railway/Render inject PORT; Fly and Northflank
+#                set PUBLIC_PORT; a bare container falls back to 8080.
+#   APP_PORT     internal Next.js port (default 3000). Never the public port.
+#   RELAY_PORT   internal relay port (default 8081).
+# start-all.mjs exports all three, so the :8080 / :3000 / :8081 values below are
+# only the local-run fallbacks.
 #
 # /ws is the Twilio Conversation Relay and judge feed. Caddy's reverse_proxy
 # forwards the Connection/Upgrade headers, so WebSocket works without a
@@ -14,17 +22,17 @@
 	auto_https off
 }
 
-:8080 {
+:{$PUBLIC_PORT:8080} {
 	encode zstd gzip
 
 	# WebSocket bridge. Must stay ahead of the catch-all handle.
 	handle /ws* {
-		reverse_proxy 127.0.0.1:8081
+		reverse_proxy 127.0.0.1:{$RELAY_PORT:8081}
 	}
 
 	# Next.js app, API routes and TwiML.
 	handle {
-		reverse_proxy 127.0.0.1:3000
+		reverse_proxy 127.0.0.1:{$APP_PORT:3000}
 	}
 
 	header {

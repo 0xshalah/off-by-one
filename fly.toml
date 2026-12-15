@@ -19,7 +19,10 @@ kill_timeout = 15
 
 [env]
   NODE_ENV = "production"
-  PORT = "3000"
+  # Fly does not inject PORT, so PUBLIC_PORT names the port Caddy publishes.
+  # It must match internal_port below. Next and the relay stay private.
+  PUBLIC_PORT = "8080"
+  APP_PORT = "3000"
   RELAY_PORT = "8081"
   DATABASE_PATH = "/data/off-by-one.db"
   METRICS_PATH = "/data/metrics.jsonl"

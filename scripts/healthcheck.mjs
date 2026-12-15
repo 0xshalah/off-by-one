@@ -13,7 +13,7 @@
  */
 
 const DEFAULT_TIMEOUT_MS = 4000;
-const defaultPort = process.env.PORT || "8080";
+const defaultPort = process.env.PUBLIC_PORT || process.env.PORT || "8080";
 const url =
   process.env.HEALTH_URL ||
   process.argv[2] ||

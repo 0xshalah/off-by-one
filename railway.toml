@@ -1,0 +1,20 @@
+# Off by One on Railway.
+#
+# One container: Caddy, Next.js, the Conversation Relay and SQLite.
+# Railway builds the repository Dockerfile and injects PORT at runtime (normally
+# 8080). Caddy binds that public port; Next stays on APP_PORT=3000 and the relay
+# on RELAY_PORT=8081. Do not set PORT as a service variable.
+#
+# The volume is not declared here. Create a 0.5 GB volume in the Railway UI and
+# mount it at /data so DATABASE_PATH and METRICS_PATH survive a restart.
+# Full runbook: docs/DEPLOYMENT_RAILWAY.md.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 100
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10
