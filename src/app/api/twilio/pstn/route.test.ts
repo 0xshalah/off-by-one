@@ -86,6 +86,20 @@ describe("GET /api/twilio/pstn", () => {
     expect(Object.keys(payload)).toEqual(["status"]);
   });
 
+  it("returns unprovisioned when credentials are placeholders", async () => {
+    setMinimalTwilioEnv();
+    process.env.TWILIO_ACCOUNT_SID = "REPLACE_ME";
+    process.env.TWILIO_API_KEY = "REPLACE_ME";
+    process.env.TWILIO_TWIML_APP_SID = "REPLACE_ME";
+
+    const response = await GET();
+    const payload = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(payload.status).toBe("unprovisioned");
+    expect(Object.keys(payload)).toEqual(["status"]);
+  });
+
   it("returns the provisioned number and display without leaking secrets", async () => {
     setMinimalTwilioEnv();
 

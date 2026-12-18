@@ -82,6 +82,17 @@ const DEFAULT_SESSION_COOKIE_SECRET = "off-by-one-dev-cookie-secret";
 const DEFAULT_TWILIO_ALLOWED_TO_PREFIXES = ["+1", "+44", "+61", "+65", "+62"];
 /** A country calling prefix: `+` then one to three digits, no leading zero. */
 const TWILIO_TO_PREFIX_PATTERN = /^\+[1-9]\d{0,2}$/;
+const TWILIO_SID_PATTERN = /^(AC|SK|AP)[0-9a-fA-F]{32}$/;
+const E164_PATTERN = /^\+[1-9]\d{7,14}$/;
+const PLACEHOLDER_PATTERN = /REPLACE_ME/i;
+
+function isPlaceholder(value: string): boolean {
+  return PLACEHOLDER_PATTERN.test(value);
+}
+
+function isTwilioSecret(value: string): boolean {
+  return value.length >= 16 && !isPlaceholder(value);
+}
 
 function env(name: string): string {
   const value = process.env[name];
@@ -191,12 +202,15 @@ export function isSimulationMode(): boolean {
 export function isTwilioConfigured(): boolean {
   const twilio = readTwilioConfig();
   return Boolean(
-    twilio.accountSid &&
-      twilio.authToken &&
-      twilio.apiKey &&
-      twilio.apiSecret &&
-      twilio.twimlAppSid &&
-      twilio.phoneNumber,
+    TWILIO_SID_PATTERN.test(twilio.accountSid) &&
+      twilio.accountSid.startsWith("AC") &&
+      isTwilioSecret(twilio.authToken) &&
+      TWILIO_SID_PATTERN.test(twilio.apiKey) &&
+      twilio.apiKey.startsWith("SK") &&
+      isTwilioSecret(twilio.apiSecret) &&
+      TWILIO_SID_PATTERN.test(twilio.twimlAppSid) &&
+      twilio.twimlAppSid.startsWith("AP") &&
+      E164_PATTERN.test(twilio.phoneNumber),
   );
 }
 
