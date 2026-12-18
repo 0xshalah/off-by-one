@@ -564,7 +564,7 @@ describe("buildJudgeDashboardState relay status", () => {
 
     expect(state.relayStatus).toEqual([
       { label: "TWILIO RELAY: CONFIGURED", active: true },
-      { label: "LLM: GEMINI 2.5 FLASH", active: true },
+      { label: "LLM: GEMINI 3.5 FLASH-LITE", active: true },
       { label: "TTS: ElevenLabs", active: true },
       { label: "PROVIDERS: LIVE", active: true },
       { label: "INTERRUPT: HIGH", active: true },

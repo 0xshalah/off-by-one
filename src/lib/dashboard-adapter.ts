@@ -314,8 +314,10 @@ function buildProjectedBranches(
 
 function llmLabel(mode: DashboardRuntimeInfo["llmMode"]): string {
   switch (mode) {
+    case "runcomputer":
+      return "RUNCOMPUTER DEEPSEEK V4.1 FLASH";
     case "gemini":
-      return "GEMINI 2.5 FLASH";
+      return "GEMINI 3.5 FLASH-LITE";
     case "openai":
       return "GPT-4O-MINI";
     case "mock":

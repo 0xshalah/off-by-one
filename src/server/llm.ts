@@ -1,8 +1,8 @@
 /**
  * Streaming LLM adapter for the Off by One relay.
  *
- * Primary provider: Gemini 3.5 Flash-Lite (REST, SSE).
- * Fallback provider: OpenAI gpt-4o-mini (REST, SSE).
+ * Primary provider when configured: runcomputer (OpenAI-compatible REST, SSE).
+ * Fallback chain: Gemini 3.5 Flash-Lite (REST, SSE), then OpenAI gpt-4o-mini.
  * Last resort: a deterministic in-character mock so the whole experience
  * still works with no provider credentials (SIMULATION_MODE=1).
  *
@@ -29,6 +29,8 @@ type UnknownRecord = Record<string, unknown>;
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const TTFT_TIMEOUT_MS = 2_000;
+const DEFAULT_RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1";
+const DEFAULT_RUNCOMPUTER_MODEL = "deepseek-v4.1-flash-1214-free";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
@@ -68,6 +70,35 @@ function setting(configNames: string[]): string {
   return "";
 }
 
+function runcomputerKey(): string {
+  return setting([
+    "runcomputerApiKey",
+    "runcomputerKey",
+    "llm.runcomputerApiKey",
+    "providers.runcomputerApiKey",
+  ]);
+}
+
+function runcomputerBaseUrl(): string {
+  const raw =
+    setting([
+      "runcomputerBaseUrl",
+      "llm.runcomputerBaseUrl",
+      "providers.runcomputerBaseUrl",
+    ]) || DEFAULT_RUNCOMPUTER_BASE_URL;
+  return raw.replace(/\/+$/, "");
+}
+
+function runcomputerModel(): string {
+  return (
+    setting([
+      "runcomputerModel",
+      "llm.runcomputerModel",
+      "providers.runcomputerModel",
+    ]) || DEFAULT_RUNCOMPUTER_MODEL
+  );
+}
+
 function geminiKey(): string {
   return setting(["geminiApiKey", "geminiKey", "llm.geminiApiKey", "providers.geminiApiKey"]);
 }
@@ -85,6 +116,7 @@ function openaiModel(): string {
 }
 
 export function llmMode(): LlmProviderName {
+  if (runcomputerKey()) return "runcomputer";
   if (geminiKey()) return "gemini";
   if (openaiKey()) return "openai";
   return "mock";
@@ -280,15 +312,21 @@ interface OpenAiChunk {
   choices?: Array<{ delta?: { content?: string } }>;
 }
 
-async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<string> {
-  const response = await fetch(OPENAI_URL, {
+async function* openAiCompatibleStream(
+  args: StreamArgs,
+  key: string,
+  url: string,
+  model: string,
+  label: string,
+): AsyncGenerator<string> {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: openaiModel(),
+      model,
       stream: true,
       temperature: 0.85,
       max_tokens: args.maxTokens ?? 220,
@@ -299,7 +337,7 @@ async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<stri
     }),
     signal: args.signal,
   });
-  if (!response.ok) throw new Error(`openai_http_${response.status}`);
+  if (!response.ok) throw new Error(`${label}_http_${response.status}`);
 
   for await (const data of readSseData(response)) {
     if (data === "[DONE]") return;
@@ -314,14 +352,49 @@ async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<stri
   }
 }
 
+async function* runcomputerStream(args: StreamArgs, key: string): AsyncGenerator<string> {
+  const url = `${runcomputerBaseUrl()}/chat/completions`;
+  yield* openAiCompatibleStream(args, key, url, runcomputerModel(), "runcomputer");
+}
+
+async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<string> {
+  yield* openAiCompatibleStream(
+    args,
+    key,
+    OPENAI_URL,
+    openaiModel(),
+    "openai",
+  );
+}
+
 export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string> {
   throwIfAborted(args.signal);
 
-  const primaryKey = geminiKey();
-  if (primaryKey) {
+  const attempts: Array<{
+    key: string;
+    run: (input: StreamArgs, key: string) => AsyncGenerator<string>;
+  }> = [];
+
+  const rcKey = runcomputerKey();
+  if (rcKey) {
+    attempts.push({ key: rcKey, run: (input, key) => runcomputerStream(input, key) });
+  }
+
+  const gKey = geminiKey();
+  if (gKey) {
+    attempts.push({ key: gKey, run: (input, key) => geminiStream(input, key) });
+  }
+
+  const oKey = openaiKey();
+  if (oKey) {
+    attempts.push({ key: oKey, run: (input, key) => openaiStream(input, key) });
+  }
+
+  for (const attempt of attempts) {
+    if (args.signal?.aborted) return;
     let yielded = false;
     try {
-      for await (const chunk of geminiStream(args, primaryKey)) {
+      for await (const chunk of attempt.run(args, attempt.key)) {
         yielded = true;
         yield chunk;
       }
@@ -330,22 +403,6 @@ export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string>
       if (args.signal?.aborted) return;
       // Never restart the reply after audio has started. Only an empty or
       // failed first attempt is allowed to fall through.
-      if (yielded) return;
-    }
-  }
-
-  if (args.signal?.aborted) return;
-  const fallbackKey = openaiKey();
-  if (fallbackKey) {
-    let yielded = false;
-    try {
-      for await (const chunk of openaiStream(args, fallbackKey)) {
-        yielded = true;
-        yield chunk;
-      }
-      if (yielded) return;
-    } catch {
-      if (args.signal?.aborted) return;
       if (yielded) return;
     }
   }
@@ -401,18 +458,25 @@ async function geminiJson<T>(args: { system: string; user: string; signal?: Abor
   return parseJson<T>(text);
 }
 
-async function openaiJson<T>(args: { system: string; user: string; signal?: AbortSignal }, key: string): Promise<T> {
-  const response = await fetch(OPENAI_URL, {
+async function openAiCompatibleJson<T>(
+  args: { system: string; user: string; signal?: AbortSignal },
+  key: string,
+  url: string,
+  model: string,
+  label: string,
+  withResponseFormat: boolean,
+): Promise<T> {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: openaiModel(),
+      model,
       temperature: 0.2,
       max_tokens: 900,
-      response_format: { type: "json_object" },
+      ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: args.system },
         { role: "user", content: args.user },
@@ -420,12 +484,38 @@ async function openaiJson<T>(args: { system: string; user: string; signal?: Abor
     }),
     signal: args.signal,
   });
-  if (!response.ok) throw new Error(`openai_json_http_${response.status}`);
+  if (!response.ok) throw new Error(`${label}_json_http_${response.status}`);
   const payload = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
   const text = payload.choices?.[0]?.message?.content ?? "";
   return parseJson<T>(text);
+}
+
+async function runcomputerJson<T>(
+  args: { system: string; user: string; signal?: AbortSignal },
+  key: string,
+): Promise<T> {
+  const url = `${runcomputerBaseUrl()}/chat/completions`;
+  return openAiCompatibleJson<T>(
+    args,
+    key,
+    url,
+    runcomputerModel(),
+    "runcomputer",
+    false,
+  );
+}
+
+async function openaiJson<T>(args: { system: string; user: string; signal?: AbortSignal }, key: string): Promise<T> {
+  return openAiCompatibleJson<T>(
+    args,
+    key,
+    OPENAI_URL,
+    openaiModel(),
+    "openai",
+    true,
+  );
 }
 
 export async function completeJson<T>(args: {
@@ -434,6 +524,15 @@ export async function completeJson<T>(args: {
   signal?: AbortSignal;
 }): Promise<T> {
   throwIfAborted(args.signal);
+
+  const rcKey = runcomputerKey();
+  if (rcKey) {
+    try {
+      return await runcomputerJson<T>(args, rcKey);
+    } catch (error) {
+      if (args.signal?.aborted) throw error;
+    }
+  }
 
   const primaryKey = geminiKey();
   if (primaryKey) {

@@ -27,6 +27,9 @@ interface FetchCall {
 }
 
 const MANAGED_KEYS = [
+  "RUNCOMPUTER_API_KEY",
+  "RUNCOMPUTER_BASE_URL",
+  "RUNCOMPUTER_MODEL",
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "GEMINI_MODEL",
@@ -270,6 +273,58 @@ describe("streamMiraReply fallback", () => {
   }, 10_000);
 });
 
+describe("streamMiraReply with runcomputer", () => {
+  it("uses the runcomputer OpenAI-compatible endpoint and model", async () => {
+    process.env.RUNCOMPUTER_API_KEY = "test";
+    process.env.RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1/";
+    process.env.RUNCOMPUTER_MODEL = "deepseek-v4.1-flash-1214-free";
+
+    const { calls } = stubFetch((url, init) => {
+      expect(url).toBe("https://api.runcomputer.id/v1/chat/completions");
+      expect(url).not.toContain("api.openai.com");
+      const headers = init?.headers as Record<string, string>;
+      expect(headers.Authorization).toBe("Bearer test");
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      expect(body.model).toBe("deepseek-v4.1-flash-1214-free");
+      expect(body.stream).toBe(true);
+      expect(body.messages).toBeInstanceOf(Array);
+      return sseResponse([
+        'data: {"choices":[{"delta":{"content":"Run"}}]}\n',
+        'data: {"choices":[{"delta":{"content":"computer"}}]}\n',
+        "data: [DONE]\n",
+      ]);
+    });
+
+    const chunks = await collect(streamMiraReply({ system: SYSTEM, messages: MESSAGES }));
+
+    expect(chunks.join("")).toBe("Runcomputer");
+    expect(calls).toHaveLength(1);
+    expect(llmMode()).toBe("runcomputer");
+  });
+
+  it("falls back to Gemini when runcomputer fails before yielding", async () => {
+    process.env.RUNCOMPUTER_API_KEY = "test";
+    process.env.GEMINI_API_KEY = "test";
+
+    const { calls } = stubFetch((url) => {
+      if (url.includes("api.runcomputer.id")) {
+        return new Response("upstream failure", { status: 500 });
+      }
+      return sseResponse([
+        'data: {"candidates":[{"content":{"parts":[{"text":"Gemini fallback"}]}}]}\n',
+        "data: [DONE]\n",
+      ]);
+    });
+
+    const chunks = await collect(streamMiraReply({ system: SYSTEM, messages: MESSAGES }));
+
+    expect(chunks.join("")).toBe("Gemini fallback");
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toContain("api.runcomputer.id");
+    expect(calls[1].url).toContain("generativelanguage.googleapis.com");
+  });
+});
+
 describe("streamMiraReply abort handling", () => {
   it("throws AbortError on an already-aborted signal and never calls fetch", async () => {
     process.env.GEMINI_API_KEY = "test";
@@ -335,6 +390,28 @@ describe("completeJson", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("parses a runcomputer JSON response without response_format", async () => {
+    process.env.RUNCOMPUTER_API_KEY = "test";
+
+    const { calls } = stubFetch((url, init) => {
+      expect(url).toContain("api.runcomputer.id/v1/chat/completions");
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      expect(body.response_format).toBeUndefined();
+      expect(body.model).toBe("deepseek-v4.1-flash-1214-free");
+      return jsonResponse({
+        choices: [{ message: { content: '{"answer":"runcomputer"}' } }],
+      });
+    });
+
+    const result = await completeJson<{ answer: string }>({
+      system: "system",
+      user: "user",
+    });
+
+    expect(result).toEqual({ answer: "runcomputer" });
+    expect(calls).toHaveLength(1);
+  });
+
   it("throws when the provider returns invalid JSON", async () => {
     process.env.OPENAI_API_KEY = "test";
 
@@ -357,9 +434,13 @@ describe("completeJson", () => {
 });
 
 describe("llmMode", () => {
-  it("prioritizes Gemini when both keys exist, then OpenAI, then mock", () => {
+  it("prioritizes runcomputer, then Gemini, then OpenAI, then mock", () => {
+    process.env.RUNCOMPUTER_API_KEY = "test";
     process.env.GEMINI_API_KEY = "test";
     process.env.OPENAI_API_KEY = "test";
+    expect(llmMode()).toBe("runcomputer");
+
+    delete process.env.RUNCOMPUTER_API_KEY;
     expect(llmMode()).toBe("gemini");
 
     delete process.env.GEMINI_API_KEY;

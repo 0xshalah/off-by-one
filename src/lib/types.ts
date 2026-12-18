@@ -34,7 +34,7 @@ export type GateStatusValue = "waiting" | "pending" | "passed" | "failed";
 
 export type InterruptSensitivity = "low" | "medium" | "high";
 
-export type LlmProviderName = "gemini" | "openai" | "mock";
+export type LlmProviderName = "runcomputer" | "gemini" | "openai" | "mock";
 
 export type TtsProviderName = "ElevenLabs" | "Google" | string;
 
@@ -223,7 +223,7 @@ export interface CallStateRecord {
 
 /** Truthful runtime facts so the dashboard can label simulated vs live calls. */
 export interface DashboardRuntimeInfo {
-  llmMode: "gemini" | "openai" | "mock";
+  llmMode: LlmProviderName;
   ttsProvider: string;
   twilioConfigured: boolean;
   relayConfigured: boolean;

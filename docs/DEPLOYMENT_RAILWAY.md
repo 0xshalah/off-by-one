@@ -128,8 +128,9 @@ the service once so SQLite is created inside `/data`.
    - `TWILIO_TWIML_APP_SID`
    - `TWILIO_PHONE_NUMBER`
    - `TWILIO_VOICE_ID`
-   - `GEMINI_API_KEY`
-   - `OPENAI_API_KEY`
+   - `RUNCOMPUTER_API_KEY` (primary LLM; optional if you use Gemini instead)
+   - `GEMINI_API_KEY` (free-tier fallback; optional)
+   - `OPENAI_API_KEY` (optional paid fallback; leave unset to avoid billing)
    - `SESSION_COOKIE_SECRET`
    - `JUDGE_ACCESS_KEY`
    - `JUDGE_PIN`

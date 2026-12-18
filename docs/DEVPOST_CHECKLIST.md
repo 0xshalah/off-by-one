@@ -245,7 +245,7 @@ credibility and matches `README.md`.
 | PSTN inbound number | `+1 <number>` when provisioned | Not simulated; unprovisioned until configured |
 | Browser callback | Twilio REST call when configured | Scripted local callback in simulation |
 | PSTN outbound callback | Twilio REST call when configured, via `mode: "pstn"` and a destination; requires `JUDGE_PIN`; API only, no dashboard field | Not simulated |
-| Mira dialogue | Gemini 3.5 Flash-Lite with optional GPT-4o-mini fallback | Scripted mock provider when unconfigured |
+| Mira dialogue | runcomputer DeepSeek V4.1 Flash with Gemini 3.5 Flash-Lite fallback and optional GPT-4o-mini | Scripted mock provider when unconfigured |
 | Voice | ElevenLabs Flash v2.5 with Google Neural2 fallback | Mock TTS |
 | Latency | Measured `totalTurnMs` samples | Synthetic samples in simulation |
 | First-audio p95 | `<measured / not measured>` | Do not claim 1,500 ms unless measured |
