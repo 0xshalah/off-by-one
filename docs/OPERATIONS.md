@@ -776,7 +776,7 @@ All amounts are budget placeholders except the Twilio figures from the PRD.
 | Hosting | About $5 per month | From first deploy | One instance, one volume, no autoscaling | config exists; deployment pending |
 | ElevenLabs | `<plan cost>` per month or quota | Demo and judging | Switch to Google at 85 percent of quota | requires account setup |
 | Google Neural2 TTS | Usage based, `<monthly cap>` | Fallback and development | Hard cap on the Google project | requires console setup |
-| Gemini 2.5 Flash | Usage based, pennies per hundred calls per PRD | All calls | Hard spend cap; fallback to OpenAI | requires console setup |
+| Gemini 3.5 Flash-Lite | Usage based, pennies per hundred calls per PRD | All calls | Hard spend cap; fallback to OpenAI | requires console setup |
 | OpenAI GPT-4o-mini | Usage based, `<monthly cap>` | LLM fallback and extraction | Hard spend cap | requires console setup |
 | Domain and TLS | `<annual cost>` | Before deploy | Platform edge terminates TLS; domain still a placeholder | requires deployment |
 | Total cash before judging | About $25 to $30 plus provider usage | By 2027-01-24 | Keep a $20 buffer | target |

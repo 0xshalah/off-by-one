@@ -7,7 +7,7 @@
 **Event:** Twilio Voice AI Hackathon (Devpost)
 **Deadline:** 2027-01-25 17:00 PT (2027-01-26 08:00 GMT+7)
 **Judging Window:** 2027-02-04 to 2027-02-16 PT (app & number stay live)
-**Core Stack:** Twilio Conversation Relay + Voice JS SDK, Node.js/TypeScript, SQLite (WAL), Gemini 2.5 Flash (fallback: GPT-4o-mini), ElevenLabs Flash v2.5 (fallback: Google Neural2)
+**Core Stack:** Twilio Conversation Relay + Voice JS SDK, Node.js/TypeScript, SQLite (WAL), Gemini 3.5 Flash-Lite (optional paid fallback: GPT-4o-mini), ElevenLabs Flash v2.5 (fallback: Google Neural2)
 **License:** MIT
 
 ---
@@ -141,7 +141,7 @@ The LLM improvises dialogue freely within a chapter, while **chapter progression
 To target sub-second latency, **memory writes run asynchronously and do not block spoken responses**:
 
 1. **Fast Path (Streaming Speech - Blocking):**
-   - Incoming `prompt` event from Conversation Relay triggers the primary LLM (`gemini-2.5-flash`) with streaming enabled.
+   - Incoming `prompt` event from Conversation Relay triggers the primary LLM (`gemini-3.5-flash-lite`) with streaming enabled.
    - Tokens stream immediately over WebSocket (`{"type":"text", "token":"...", "last":false}`) to Twilio for rapid TTS playback.
    - If primary LLM fails or exceeds **2,000 ms TTFT**, the server falls back to a chapter-specific in-character stalling line + retry on backup LLM (`gpt-4o-mini`).
 
@@ -179,7 +179,7 @@ Every turn logs stage timestamps to `metrics.jsonl` and streams rolling p50/p95 
 | Failure Mode | Deterministic Recovery Behavior |
 | --- | --- |
 | **WebSocket drop** | Reconnect / `/twiml/after` reloads session state from SQLite; Mira resumes in-character (*"Sorry, line cut out. What were you saying?"*). |
-| **Primary LLM slow (> 2.0 s) or error** | Speaks cached in-character filler (*"Hold on, someone's at the gate, give me a second"*), retries on fallback LLM (`gpt-4o-mini`). |
+| **Primary LLM slow (> 2.0 s) or error** | Speaks cached in-character filler (*"Hold on, someone's at the gate, give me a second"*), retries on fallback LLM (`gpt-4o-mini`) only if its key is configured; otherwise uses the deterministic mock. |
 | **ElevenLabs TTS error** | `/twiml/after` fails over to `ttsProvider="Google"` Neural2 voice; call continues uninterrupted. |
 | **Caller silent for 8 s** | Server sends in-character nudge (*"Hello? You still there?"*). Second consecutive 8 s silence triggers a warm hang-up. |
 | **6-minute call cap** | Soft wrap-up warning at 5:15; forced in-character sign-off and clean `end` message at 6:00. |
@@ -245,7 +245,7 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 | **Twilio Promo Credit** | $25 (request Dec 12, before Dec 23-Jan 4 holiday freeze; expires **Jan 25, 2027 17:00 PT**). |
 | **Post-Promo Real Top-Up** | **$20 real balance + card on file by Jan 24, 2027** so the app and number remain live throughout judging (**Feb 4-16, 2027**). |
 | **Voice TTS Cost Control** | Google Neural2 during dev/iteration; ElevenLabs Flash v2.5 enabled for Demo Video + Judge Mode / active judging window (monitor character quota; auto-fallback to Google if quota hits 85%). |
-| **LLM Cost** | Gemini 2.5 Flash (typically pennies per hundred calls) + GPT-4o-mini fallback, with hard spending caps set on provider dashboards. |
+| **LLM Cost** | Gemini 3.5 Flash-Lite free tier for the demo; optional paid GPT-4o-mini fallback only if an OpenAI key is set. Free tier content may be used by Google to improve products; rate limits apply. |
 | **Hosting** | Railway Free as the primary no-credit-card host (0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit that stops the service when exhausted, no custom domain, likely US region; tested at 512 MB with a 275 MB simulation only). Northflank Sandbox (0.5 vCPU / 1 GB, 1 GiB volume, always on) is the more reliable fallback when a card is available; Fly.io is the paid fallback. |
 
 ---

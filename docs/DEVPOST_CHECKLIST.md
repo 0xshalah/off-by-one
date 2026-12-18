@@ -199,8 +199,8 @@ Rules:
 > **How it is built.**
 >
 > Twilio Conversation Relay handles speech in and out. Deepgram transcribes,
-> ElevenLabs speaks, Google Neural2 is the voice fallback. Gemini 2.5 Flash
-> streams the reply, with GPT-4o-mini as the LLM fallback. SQLite stores the
+> ElevenLabs speaks, Google Neural2 is the voice fallback. Gemini 3.5 Flash-Lite
+> streams the reply, with GPT-4o-mini as an optional paid LLM fallback. SQLite stores the
 > session, memory nodes, turns, and events on a persistent volume. A single Caddy
 > container serves the Next.js app and the relay on one origin.
 >
@@ -245,7 +245,7 @@ credibility and matches `README.md`.
 | PSTN inbound number | `+1 <number>` when provisioned | Not simulated; unprovisioned until configured |
 | Browser callback | Twilio REST call when configured | Scripted local callback in simulation |
 | PSTN outbound callback | Twilio REST call when configured, via `mode: "pstn"` and a destination; requires `JUDGE_PIN`; API only, no dashboard field | Not simulated |
-| Mira dialogue | Gemini 2.5 Flash with GPT-4o-mini fallback | Scripted mock provider when unconfigured |
+| Mira dialogue | Gemini 3.5 Flash-Lite with optional GPT-4o-mini fallback | Scripted mock provider when unconfigured |
 | Voice | ElevenLabs Flash v2.5 with Google Neural2 fallback | Mock TTS |
 | Latency | Measured `totalTurnMs` samples | Synthetic samples in simulation |
 | First-audio p95 | `<measured / not measured>` | Do not claim 1,500 ms unless measured |

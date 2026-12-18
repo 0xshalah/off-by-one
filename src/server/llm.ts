@@ -1,7 +1,7 @@
 /**
  * Streaming LLM adapter for the Off by One relay.
  *
- * Primary provider: Gemini 2.5 Flash (REST, SSE).
+ * Primary provider: Gemini 3.5 Flash-Lite (REST, SSE).
  * Fallback provider: OpenAI gpt-4o-mini (REST, SSE).
  * Last resort: a deterministic in-character mock so the whole experience
  * still works with no provider credentials (SIMULATION_MODE=1).
@@ -29,7 +29,7 @@ type UnknownRecord = Record<string, unknown>;
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const TTFT_TIMEOUT_MS = 2_000;
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
 function isRecord(value: unknown): value is UnknownRecord {

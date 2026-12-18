@@ -70,7 +70,7 @@ the PRD wins and this document is fixed.
   (`src/server/relay.ts`, run with `tsx`).
 - Twilio Voice JS SDK for the browser leg, token minted by
   `GET /api/twilio/token`.
-- Gemini 2.5 Flash primary LLM, OpenAI `gpt-4o-mini` fallback, deterministic
+- Gemini 3.5 Flash-Lite primary LLM, OpenAI `gpt-4o-mini` fallback, deterministic
   mock provider when unconfigured.
 - Telemetry written to `metrics.jsonl` plus a rolling in-memory window.
 
