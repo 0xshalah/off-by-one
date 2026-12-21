@@ -108,7 +108,7 @@ and `RELAY_PORT=8081` is the internal relay port.
 | PSTN line status | `/api/twilio/pstn` reports provisioned or unprovisioned | Unprovisioned until a number is configured; no fake number or QR |
 | PSTN inbound number | Twilio number when provisioned | Not simulated |
 | Outbound callback | Twilio REST call when configured | Scripted local callback in simulation |
-| Mira dialogue | runcomputer DeepSeek V4.1 Flash when its key is set; Gemini 3.5 Flash-Lite free tier as fallback | Scripted mock provider; optional paid `gpt-4o-mini` only if an OpenAI key is set |
+| Mira dialogue | tokenrouter DeepSeek V4.1 Flash when its key is set; Gemini 3.5 Flash-Lite free tier as fallback | Scripted mock provider; optional paid `gpt-4o-mini` only if an OpenAI key is set |
 | Voice | ElevenLabs Flash v2.5, Google Neural2 fallback | Mock TTS |
 | Latency telemetry | Measured stage timestamps | Synthetic samples through the same code path |
 
@@ -256,7 +256,7 @@ Every turn appends stage timestamps to `metrics.jsonl`; the Judge dashboard show
 | Real top-up | $20 plus card on file by Jan 24, 2027, so the app and number stay live through judging |
 | Hosting | Railway Free is the primary no-credit-card host: 0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit that stops the service when exhausted, no custom domain, and likely a US region. Northflank (0.5 vCPU / 1 GB, 1 GiB volume, always on) is the more reliable fallback when a card is available; Fly.io is the existing paid fallback. See `docs/DEPLOYMENT_RAILWAY.md`. |
 | Voice | Google Neural2 during development; ElevenLabs Flash v2.5 for the demo and judging window, auto-fallback to Google at 85 percent of quota |
-| LLM | runcomputer DeepSeek V4.1 Flash is primary when `RUNCOMPUTER_API_KEY` is set; Gemini 3.5 Flash-Lite free tier is the next fallback. OpenAI `gpt-4o-mini` is an optional paid fallback; leave its key empty to avoid billing. Free tier content may be used by Google to improve products; rate limits apply. |
+| LLM | tokenrouter DeepSeek V4.1 Flash is primary when `TOKENROUTER_API_KEY` is set; Gemini 3.5 Flash-Lite free tier is the next fallback. OpenAI `gpt-4o-mini` is an optional paid fallback; leave its key empty to avoid billing. Free tier content may be used by Google to improve products; rate limits apply. |
 
 **Anti-fraud guards:** a Twilio Console Usage Trigger at **$15** sends a webhook alert and auto-throttles TTS to Google Neural2. Browser callbacks are limited to 1/session/minute in Judge Mode and 1/hour publicly. PSTN outbound is limited to 1/number/hour, with a hard cap of 20 outbound callbacks per day. Calls are capped at 6 minutes. `/twiml/voice` and `/twiml/after` require a valid Twilio signature when `TWILIO_AUTH_TOKEN` is set, and `/twiml/voice` rejects any `To` outside the browser identities, `TWILIO_PHONE_NUMBER`, and the `TWILIO_ALLOWED_TO_PREFIXES` list. There is no global 50 calls/day cap in the current code. PSTN outbound callback requires `JUDGE_PIN` and geo permissions limited to US, CA, GB, AU, SG, ID. The token, simulate, reset, and judge unlock routes have in-memory per-IP plus session limits that return 429 and reset on restart; the limiter is not durable and there is no automated dependency audit in CI.
 

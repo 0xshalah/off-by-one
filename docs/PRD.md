@@ -7,7 +7,7 @@
 **Event:** Twilio Voice AI Hackathon (Devpost)
 **Deadline:** 2027-01-25 17:00 PT (2027-01-26 08:00 GMT+7)
 **Judging Window:** 2027-02-04 to 2027-02-16 PT (app & number stay live)
-**Core Stack:** Twilio Conversation Relay + Voice JS SDK, Node.js/TypeScript, SQLite (WAL), runcomputer DeepSeek V4.1 Flash when configured (fallback: Gemini 3.5 Flash-Lite free tier, optional paid GPT-4o-mini), ElevenLabs Flash v2.5 (fallback: Google Neural2)
+**Core Stack:** Twilio Conversation Relay + Voice JS SDK, Node.js/TypeScript, SQLite (WAL), tokenrouter DeepSeek V4.1 Flash when configured (fallback: Gemini 3.5 Flash-Lite free tier, optional paid GPT-4o-mini), ElevenLabs Flash v2.5 (fallback: Google Neural2)
 **License:** MIT
 
 ---
@@ -245,7 +245,7 @@ The call stage exposes the phone access path through the `#call-pstn` modal. It 
 | **Twilio Promo Credit** | $25 (request Dec 12, before Dec 23-Jan 4 holiday freeze; expires **Jan 25, 2027 17:00 PT**). |
 | **Post-Promo Real Top-Up** | **$20 real balance + card on file by Jan 24, 2027** so the app and number remain live throughout judging (**Feb 4-16, 2027**). |
 | **Voice TTS Cost Control** | Google Neural2 during dev/iteration; ElevenLabs Flash v2.5 enabled for Demo Video + Judge Mode / active judging window (monitor character quota; auto-fallback to Google if quota hits 85%). |
-| **LLM Cost** | runcomputer DeepSeek V4.1 Flash when its key is set; Gemini 3.5 Flash-Lite free tier as fallback. Optional paid GPT-4o-mini only if an OpenAI key is set. Free tier content may be used by Google to improve products; rate limits apply. |
+| **LLM Cost** | tokenrouter DeepSeek V4.1 Flash when its key is set; Gemini 3.5 Flash-Lite free tier as fallback. Optional paid GPT-4o-mini only if an OpenAI key is set. Free tier content may be used by Google to improve products; rate limits apply. |
 | **Hosting** | Railway Free as the primary no-credit-card host (0.5 GB RAM and a 0.5 GB volume, sleeps after 5 to 10 minutes idle, a $5 monthly usage credit that stops the service when exhausted, no custom domain, likely US region; tested at 512 MB with a 275 MB simulation only). Northflank Sandbox (0.5 vCPU / 1 GB, 1 GiB volume, always on) is the more reliable fallback when a card is available; Fly.io is the paid fallback. |
 
 ---

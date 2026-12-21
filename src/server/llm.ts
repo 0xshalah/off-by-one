@@ -1,7 +1,7 @@
 /**
  * Streaming LLM adapter for the Off by One relay.
  *
- * Primary provider when configured: runcomputer (OpenAI-compatible REST, SSE).
+ * Primary provider when configured: tokenrouter (OpenAI-compatible REST, SSE).
  * Fallback chain: Gemini 3.5 Flash-Lite (REST, SSE), then OpenAI gpt-4o-mini.
  * Last resort: a deterministic in-character mock so the whole experience
  * still works with no provider credentials (SIMULATION_MODE=1).
@@ -29,8 +29,8 @@ type UnknownRecord = Record<string, unknown>;
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const TTFT_TIMEOUT_MS = 2_000;
-const DEFAULT_RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1";
-const DEFAULT_RUNCOMPUTER_MODEL = "deepseek-v4.1-flash-1214-free";
+const DEFAULT_TOKENROUTER_BASE_URL = "https://api.tokenrouter.com/v1";
+const DEFAULT_TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
@@ -70,32 +70,32 @@ function setting(configNames: string[]): string {
   return "";
 }
 
-function runcomputerKey(): string {
+function tokenrouterKey(): string {
   return setting([
-    "runcomputerApiKey",
-    "runcomputerKey",
-    "llm.runcomputerApiKey",
-    "providers.runcomputerApiKey",
+    "tokenrouterApiKey",
+    "tokenrouterKey",
+    "llm.tokenrouterApiKey",
+    "providers.tokenrouterApiKey",
   ]);
 }
 
-function runcomputerBaseUrl(): string {
+function tokenrouterBaseUrl(): string {
   const raw =
     setting([
-      "runcomputerBaseUrl",
-      "llm.runcomputerBaseUrl",
-      "providers.runcomputerBaseUrl",
-    ]) || DEFAULT_RUNCOMPUTER_BASE_URL;
+      "tokenrouterBaseUrl",
+      "llm.tokenrouterBaseUrl",
+      "providers.tokenrouterBaseUrl",
+    ]) || DEFAULT_TOKENROUTER_BASE_URL;
   return raw.replace(/\/+$/, "");
 }
 
-function runcomputerModel(): string {
+function tokenrouterModel(): string {
   return (
     setting([
-      "runcomputerModel",
-      "llm.runcomputerModel",
-      "providers.runcomputerModel",
-    ]) || DEFAULT_RUNCOMPUTER_MODEL
+      "tokenrouterModel",
+      "llm.tokenrouterModel",
+      "providers.tokenrouterModel",
+    ]) || DEFAULT_TOKENROUTER_MODEL
   );
 }
 
@@ -116,7 +116,7 @@ function openaiModel(): string {
 }
 
 export function llmMode(): LlmProviderName {
-  if (runcomputerKey()) return "runcomputer";
+  if (tokenrouterKey()) return "tokenrouter";
   if (geminiKey()) return "gemini";
   if (openaiKey()) return "openai";
   return "mock";
@@ -352,9 +352,9 @@ async function* openAiCompatibleStream(
   }
 }
 
-async function* runcomputerStream(args: StreamArgs, key: string): AsyncGenerator<string> {
-  const url = `${runcomputerBaseUrl()}/chat/completions`;
-  yield* openAiCompatibleStream(args, key, url, runcomputerModel(), "runcomputer");
+async function* tokenrouterStream(args: StreamArgs, key: string): AsyncGenerator<string> {
+  const url = `${tokenrouterBaseUrl()}/chat/completions`;
+  yield* openAiCompatibleStream(args, key, url, tokenrouterModel(), "tokenrouter");
 }
 
 async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<string> {
@@ -375,9 +375,9 @@ export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string>
     run: (input: StreamArgs, key: string) => AsyncGenerator<string>;
   }> = [];
 
-  const rcKey = runcomputerKey();
-  if (rcKey) {
-    attempts.push({ key: rcKey, run: (input, key) => runcomputerStream(input, key) });
+  const trKey = tokenrouterKey();
+  if (trKey) {
+    attempts.push({ key: trKey, run: (input, key) => tokenrouterStream(input, key) });
   }
 
   const gKey = geminiKey();
@@ -492,17 +492,17 @@ async function openAiCompatibleJson<T>(
   return parseJson<T>(text);
 }
 
-async function runcomputerJson<T>(
+async function tokenrouterJson<T>(
   args: { system: string; user: string; signal?: AbortSignal },
   key: string,
 ): Promise<T> {
-  const url = `${runcomputerBaseUrl()}/chat/completions`;
+  const url = `${tokenrouterBaseUrl()}/chat/completions`;
   return openAiCompatibleJson<T>(
     args,
     key,
     url,
-    runcomputerModel(),
-    "runcomputer",
+    tokenrouterModel(),
+    "tokenrouter",
     false,
   );
 }
@@ -525,10 +525,10 @@ export async function completeJson<T>(args: {
 }): Promise<T> {
   throwIfAborted(args.signal);
 
-  const rcKey = runcomputerKey();
-  if (rcKey) {
+  const trKey = tokenrouterKey();
+  if (trKey) {
     try {
-      return await runcomputerJson<T>(args, rcKey);
+      return await tokenrouterJson<T>(args, trKey);
     } catch (error) {
       if (args.signal?.aborted) throw error;
     }

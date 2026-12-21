@@ -7,6 +7,14 @@
 **Submission deadline:** 2027-01-26 08:00 GMT+7 (2027-01-25 17:00 PT)
 **Judging window:** 2027-02-04 to 2027-02-16 PT
 
+**Update 2026-12-22:** The LLM provider integration was switched from
+runcomputer to TokenRouter. The code now reads `TOKENROUTER_API_KEY`,
+`TOKENROUTER_BASE_URL` (default `https://api.tokenrouter.com/v1`), and
+`TOKENROUTER_MODEL` (default `deepseek/deepseek-v4.1-flash-1214-free`). The
+sections below describe the 2026-12-21 live snapshot, when the deployment still
+reported `runcomputer`. Add `TOKENROUTER_API_KEY` in Railway and redeploy to
+activate TokenRouter; without it the app falls back to Gemini or the mock.
+
 ---
 
 ## 1. Current snapshot

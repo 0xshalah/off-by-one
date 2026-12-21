@@ -27,9 +27,9 @@ interface FetchCall {
 }
 
 const MANAGED_KEYS = [
-  "RUNCOMPUTER_API_KEY",
-  "RUNCOMPUTER_BASE_URL",
-  "RUNCOMPUTER_MODEL",
+  "TOKENROUTER_API_KEY",
+  "TOKENROUTER_BASE_URL",
+  "TOKENROUTER_MODEL",
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "GEMINI_MODEL",
@@ -273,41 +273,41 @@ describe("streamMiraReply fallback", () => {
   }, 10_000);
 });
 
-describe("streamMiraReply with runcomputer", () => {
-  it("uses the runcomputer OpenAI-compatible endpoint and model", async () => {
-    process.env.RUNCOMPUTER_API_KEY = "test";
-    process.env.RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1/";
-    process.env.RUNCOMPUTER_MODEL = "deepseek-v4.1-flash-1214-free";
+describe("streamMiraReply with tokenrouter", () => {
+  it("uses the tokenrouter OpenAI-compatible endpoint and model", async () => {
+    process.env.TOKENROUTER_API_KEY = "test";
+    process.env.TOKENROUTER_BASE_URL = "https://api.tokenrouter.com/v1/";
+    process.env.TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
 
     const { calls } = stubFetch((url, init) => {
-      expect(url).toBe("https://api.runcomputer.id/v1/chat/completions");
+      expect(url).toBe("https://api.tokenrouter.com/v1/chat/completions");
       expect(url).not.toContain("api.openai.com");
       const headers = init?.headers as Record<string, string>;
       expect(headers.Authorization).toBe("Bearer test");
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      expect(body.model).toBe("deepseek-v4.1-flash-1214-free");
+      expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1214-free");
       expect(body.stream).toBe(true);
       expect(body.messages).toBeInstanceOf(Array);
       return sseResponse([
-        'data: {"choices":[{"delta":{"content":"Run"}}]}\n',
-        'data: {"choices":[{"delta":{"content":"computer"}}]}\n',
+        'data: {"choices":[{"delta":{"content":"Token"}}]}\n',
+        'data: {"choices":[{"delta":{"content":"router"}}]}\n',
         "data: [DONE]\n",
       ]);
     });
 
     const chunks = await collect(streamMiraReply({ system: SYSTEM, messages: MESSAGES }));
 
-    expect(chunks.join("")).toBe("Runcomputer");
+    expect(chunks.join("")).toBe("Tokenrouter");
     expect(calls).toHaveLength(1);
-    expect(llmMode()).toBe("runcomputer");
+    expect(llmMode()).toBe("tokenrouter");
   });
 
-  it("falls back to Gemini when runcomputer fails before yielding", async () => {
-    process.env.RUNCOMPUTER_API_KEY = "test";
+  it("falls back to Gemini when tokenrouter fails before yielding", async () => {
+    process.env.TOKENROUTER_API_KEY = "test";
     process.env.GEMINI_API_KEY = "test";
 
     const { calls } = stubFetch((url) => {
-      if (url.includes("api.runcomputer.id")) {
+      if (url.includes("api.tokenrouter.com")) {
         return new Response("upstream failure", { status: 500 });
       }
       return sseResponse([
@@ -320,7 +320,7 @@ describe("streamMiraReply with runcomputer", () => {
 
     expect(chunks.join("")).toBe("Gemini fallback");
     expect(calls).toHaveLength(2);
-    expect(calls[0].url).toContain("api.runcomputer.id");
+    expect(calls[0].url).toContain("api.tokenrouter.com");
     expect(calls[1].url).toContain("generativelanguage.googleapis.com");
   });
 });
@@ -390,16 +390,16 @@ describe("completeJson", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("parses a runcomputer JSON response without response_format", async () => {
-    process.env.RUNCOMPUTER_API_KEY = "test";
+  it("parses a tokenrouter JSON response without response_format", async () => {
+    process.env.TOKENROUTER_API_KEY = "test";
 
     const { calls } = stubFetch((url, init) => {
-      expect(url).toContain("api.runcomputer.id/v1/chat/completions");
+      expect(url).toContain("api.tokenrouter.com/v1/chat/completions");
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(body.response_format).toBeUndefined();
-      expect(body.model).toBe("deepseek-v4.1-flash-1214-free");
+      expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1214-free");
       return jsonResponse({
-        choices: [{ message: { content: '{"answer":"runcomputer"}' } }],
+        choices: [{ message: { content: '{"answer":"tokenrouter"}' } }],
       });
     });
 
@@ -408,7 +408,7 @@ describe("completeJson", () => {
       user: "user",
     });
 
-    expect(result).toEqual({ answer: "runcomputer" });
+    expect(result).toEqual({ answer: "tokenrouter" });
     expect(calls).toHaveLength(1);
   });
 
@@ -434,13 +434,13 @@ describe("completeJson", () => {
 });
 
 describe("llmMode", () => {
-  it("prioritizes runcomputer, then Gemini, then OpenAI, then mock", () => {
-    process.env.RUNCOMPUTER_API_KEY = "test";
+  it("prioritizes tokenrouter, then Gemini, then OpenAI, then mock", () => {
+    process.env.TOKENROUTER_API_KEY = "test";
     process.env.GEMINI_API_KEY = "test";
     process.env.OPENAI_API_KEY = "test";
-    expect(llmMode()).toBe("runcomputer");
+    expect(llmMode()).toBe("tokenrouter");
 
-    delete process.env.RUNCOMPUTER_API_KEY;
+    delete process.env.TOKENROUTER_API_KEY;
     expect(llmMode()).toBe("gemini");
 
     delete process.env.GEMINI_API_KEY;

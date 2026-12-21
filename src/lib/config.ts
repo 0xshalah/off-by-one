@@ -20,9 +20,9 @@ export interface TwilioConfig {
 }
 
 export interface LlmConfig {
-  runcomputerApiKey: string;
-  runcomputerBaseUrl: string;
-  runcomputerModel: string;
+  tokenrouterApiKey: string;
+  tokenrouterBaseUrl: string;
+  tokenrouterModel: string;
   geminiApiKey: string;
   geminiModel: string;
   openaiApiKey: string;
@@ -74,8 +74,8 @@ const DEFAULT_DATABASE_PATH = "./data/off-by-one.db";
 const DEFAULT_METRICS_PATH = "./data/metrics.jsonl";
 const DEFAULT_TTS_PROVIDER = "ElevenLabs";
 const DEFAULT_STT_PROVIDER = "Deepgram";
-const DEFAULT_RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1";
-const DEFAULT_RUNCOMPUTER_MODEL = "deepseek-v4.1-flash-1214-free";
+const DEFAULT_TOKENROUTER_BASE_URL = "https://api.tokenrouter.com/v1";
+const DEFAULT_TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_SESSION_COOKIE_SECRET = "off-by-one-dev-cookie-secret";
@@ -134,11 +134,11 @@ function readTwilioConfig(): TwilioConfig {
 
 function readLlmConfig(): LlmConfig {
   return {
-    runcomputerApiKey: env("RUNCOMPUTER_API_KEY"),
-    runcomputerBaseUrl: trimTrailingSlash(
-      env("RUNCOMPUTER_BASE_URL") || DEFAULT_RUNCOMPUTER_BASE_URL,
+    tokenrouterApiKey: env("TOKENROUTER_API_KEY"),
+    tokenrouterBaseUrl: trimTrailingSlash(
+      env("TOKENROUTER_BASE_URL") || DEFAULT_TOKENROUTER_BASE_URL,
     ),
-    runcomputerModel: env("RUNCOMPUTER_MODEL") || DEFAULT_RUNCOMPUTER_MODEL,
+    tokenrouterModel: env("TOKENROUTER_MODEL") || DEFAULT_TOKENROUTER_MODEL,
     geminiApiKey: env("GEMINI_API_KEY"),
     geminiModel: env("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL,
     openaiApiKey: env("OPENAI_API_KEY"),
@@ -217,6 +217,6 @@ export function isTwilioConfigured(): boolean {
 export function isLlmConfigured(): boolean {
   const llm = readLlmConfig();
   return Boolean(
-    llm.runcomputerApiKey || llm.geminiApiKey || llm.openaiApiKey,
+    llm.tokenrouterApiKey || llm.geminiApiKey || llm.openaiApiKey,
   );
 }

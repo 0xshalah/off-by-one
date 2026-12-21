@@ -34,7 +34,7 @@ export type GateStatusValue = "waiting" | "pending" | "passed" | "failed";
 
 export type InterruptSensitivity = "low" | "medium" | "high";
 
-export type LlmProviderName = "runcomputer" | "gemini" | "openai" | "mock";
+export type LlmProviderName = "tokenrouter" | "gemini" | "openai" | "mock";
 
 export type TtsProviderName = "ElevenLabs" | "Google" | string;
 

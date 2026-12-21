@@ -314,8 +314,8 @@ function buildProjectedBranches(
 
 function llmLabel(mode: DashboardRuntimeInfo["llmMode"]): string {
   switch (mode) {
-    case "runcomputer":
-      return "RUNCOMPUTER DEEPSEEK V4.1 FLASH";
+    case "tokenrouter":
+      return "TOKENROUTER DEEPSEEK V4.1 FLASH";
     case "gemini":
       return "GEMINI 3.5 FLASH-LITE";
     case "openai":
