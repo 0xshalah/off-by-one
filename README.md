@@ -6,6 +6,8 @@ Mira is packing up her late father's house. She dialed one digit off. By Call 2 
 
 Built for the Twilio Voice AI Hackathon, Track 2: The Voice-First NPC.
 
+**Session progress recap:** [docs/PROGRESS.md](docs/PROGRESS.md)
+
 ---
 
 ## Live demo
