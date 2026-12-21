@@ -11,9 +11,11 @@
 runcomputer to TokenRouter. The code now reads `TOKENROUTER_API_KEY`,
 `TOKENROUTER_BASE_URL` (default `https://api.tokenrouter.com/v1`), and
 `TOKENROUTER_MODEL` (default `deepseek/deepseek-v4.1-flash-1214-free`). The
-sections below describe the 2026-12-21 live snapshot, when the deployment still
-reported `runcomputer`. Add `TOKENROUTER_API_KEY` in Railway and redeploy to
-activate TokenRouter; without it the app falls back to Gemini or the mock.
+update is live on Railway: `llmMode` is `tokenrouter`, `twilioConfigured` is
+`true`, the PSTN number is provisioned, and the browser token endpoint works.
+`TOKENROUTER_REASONING_EFFORT` defaults to `low` because the model's default
+thinking mode produced 9 to 11 second turns. The sections below describe the
+older 2026-12-21 snapshot, when the deployment still reported `runcomputer`.
 
 ---
 

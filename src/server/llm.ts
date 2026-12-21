@@ -31,6 +31,7 @@ const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const TTFT_TIMEOUT_MS = 2_000;
 const DEFAULT_TOKENROUTER_BASE_URL = "https://api.tokenrouter.com/v1";
 const DEFAULT_TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
+const DEFAULT_TOKENROUTER_REASONING_EFFORT = "low";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
@@ -96,6 +97,16 @@ function tokenrouterModel(): string {
       "llm.tokenrouterModel",
       "providers.tokenrouterModel",
     ]) || DEFAULT_TOKENROUTER_MODEL
+  );
+}
+
+function tokenrouterReasoningEffort(): string {
+  return (
+    setting([
+      "tokenrouterReasoningEffort",
+      "llm.tokenrouterReasoningEffort",
+      "providers.tokenrouterReasoningEffort",
+    ]) || DEFAULT_TOKENROUTER_REASONING_EFFORT
   );
 }
 
@@ -318,6 +329,7 @@ async function* openAiCompatibleStream(
   url: string,
   model: string,
   label: string,
+  reasoningEffort?: string,
 ): AsyncGenerator<string> {
   const response = await fetch(url, {
     method: "POST",
@@ -330,6 +342,7 @@ async function* openAiCompatibleStream(
       stream: true,
       temperature: 0.85,
       max_tokens: args.maxTokens ?? 220,
+      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
         { role: "system", content: args.system },
         ...args.messages.map((message) => ({ role: message.role, content: message.content })),
@@ -354,7 +367,14 @@ async function* openAiCompatibleStream(
 
 async function* tokenrouterStream(args: StreamArgs, key: string): AsyncGenerator<string> {
   const url = `${tokenrouterBaseUrl()}/chat/completions`;
-  yield* openAiCompatibleStream(args, key, url, tokenrouterModel(), "tokenrouter");
+  yield* openAiCompatibleStream(
+    args,
+    key,
+    url,
+    tokenrouterModel(),
+    "tokenrouter",
+    tokenrouterReasoningEffort(),
+  );
 }
 
 async function* openaiStream(args: StreamArgs, key: string): AsyncGenerator<string> {
@@ -465,6 +485,7 @@ async function openAiCompatibleJson<T>(
   model: string,
   label: string,
   withResponseFormat: boolean,
+  reasoningEffort?: string,
 ): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -477,6 +498,7 @@ async function openAiCompatibleJson<T>(
       temperature: 0.2,
       max_tokens: 900,
       ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
+      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       messages: [
         { role: "system", content: args.system },
         { role: "user", content: args.user },
@@ -504,6 +526,7 @@ async function tokenrouterJson<T>(
     tokenrouterModel(),
     "tokenrouter",
     false,
+    tokenrouterReasoningEffort(),
   );
 }
 

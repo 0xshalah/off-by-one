@@ -30,6 +30,7 @@ const MANAGED_KEYS = [
   "TOKENROUTER_API_KEY",
   "TOKENROUTER_BASE_URL",
   "TOKENROUTER_MODEL",
+  "TOKENROUTER_REASONING_EFFORT",
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "GEMINI_MODEL",
@@ -286,6 +287,7 @@ describe("streamMiraReply with tokenrouter", () => {
       expect(headers.Authorization).toBe("Bearer test");
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1214-free");
+      expect(body.reasoning_effort).toBe("low");
       expect(body.stream).toBe(true);
       expect(body.messages).toBeInstanceOf(Array);
       return sseResponse([
