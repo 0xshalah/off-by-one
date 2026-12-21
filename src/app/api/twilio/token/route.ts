@@ -104,7 +104,7 @@ export async function GET(request: Request): Promise<Response> {
     "twimlAppSid",
   ]);
 
-  if (!twilioReady && (!accountSid || !authToken)) return notConfigured();
+  if (!twilioReady) return notConfigured();
   if (!accountSid || !apiKey || !apiSecret) return notConfigured();
 
   try {
