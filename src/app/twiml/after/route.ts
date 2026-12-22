@@ -2,8 +2,8 @@
  * POST /twiml/after
  *
  * Fallback handoff after a dropped Conversation Relay connection or a TTS
- * provider failure. Switches to Google Neural2 so an ElevenLabs outage does
- * not end the call.
+ * provider failure. Switches to Google's default Conversation Relay voice so
+ * an ElevenLabs outage does not end the call.
  *
  * When `TWILIO_AUTH_TOKEN` is set and `TWILIO_VALIDATE_SIGNATURE` is not 0,
  * the request must carry a valid `X-Twilio-Signature`. An invalid request is
@@ -18,6 +18,7 @@ import {
   type AppConfig,
 } from "../../../lib/config";
 import { validateTwilioSignature } from "../../../lib/twilio-signature";
+import { resolveTtsVoice } from "../../../lib/twilio-voice";
 import { openingLine } from "../../../server/prompts";
 
 export const runtime = "nodejs";
@@ -153,11 +154,12 @@ async function buildTwiml(request: Request): Promise<Response> {
   const base = publicBaseUrl();
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";
   const interruptSensitivity = session.activeConfig.interruptSensitivity || "low";
-  const voice = setting(
+  const rawVoice = setting(
     config,
     ["fallbackVoice", "googleVoice", "twilio.fallbackVoice"],
-    "Google.en-US-Neural2-F",
+    "",
   );
+  const voice = resolveTtsVoice("Google", rawVoice);
   const greeting = openingLine(session.chapter);
 
   const xml = [

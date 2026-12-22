@@ -475,6 +475,11 @@ describe("POST /twiml/voice", () => {
     const xml = await response.text();
     expect(xml).toContain("<ConversationRelay");
     expect(xml).toMatch(/<ConversationRelay[^>]*applicationReconnect="true"/);
+    expect(xml).toContain('ttsProvider="ElevenLabs"');
+    const relayTag = xml.match(/<ConversationRelay[^>]*>/)?.[0] ?? "";
+    expect(relayTag).not.toContain('voice="REPLACE_ME"');
+    expect(relayTag).not.toContain('voice="Polly.Matthew-Neural"');
+    expect(relayTag).toContain('voice="UgBBYS2sOqTuMpoF3BR0"');
     expect(xml).toContain("interruptSensitivity");
     expect(xml).toContain("&amp;");
     // A raw ampersand between query parameters would be invalid XML.

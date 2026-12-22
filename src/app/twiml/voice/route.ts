@@ -19,6 +19,10 @@ import {
 } from "../../../lib/config";
 import { isAllowedTo, type ToDecision } from "../../../lib/twilio-allowlist";
 import { validateTwilioSignature } from "../../../lib/twilio-signature";
+import {
+  resolveTtsProvider,
+  resolveTtsVoice,
+} from "../../../lib/twilio-voice";
 import { openingLine } from "../../../server/prompts";
 
 export const runtime = "nodejs";
@@ -198,16 +202,18 @@ async function buildTwiml(request: Request): Promise<Response> {
   const base = publicBaseUrl();
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";
   const interruptSensitivity = session.activeConfig.interruptSensitivity || "low";
-  const ttsProvider = setting(
+  const rawProvider = setting(
     config,
     ["ttsProvider", "twilio.ttsProvider"],
     session.activeConfig.ttsProvider || "ElevenLabs",
   );
-  const voice = setting(
+  const ttsProvider = resolveTtsProvider(rawProvider);
+  const rawVoice = setting(
     config,
     ["twilio.voiceId", "twilioVoiceId", "voiceId", "twilio.voice"],
-    "Polly.Matthew-Neural",
+    "",
   );
+  const voice = resolveTtsVoice(ttsProvider, rawVoice);
   const tier = session.activeConfig.voiceTier || "standard";
   const greeting = openingLine(session.chapter);
 
