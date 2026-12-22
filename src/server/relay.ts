@@ -550,6 +550,13 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
       messages,
       signal: controller.signal,
       maxTokens: 220,
+      onProviderEvent: (event) => {
+        try {
+          recordEvent(state.sessionKey, "llm_provider", JSON.stringify(event));
+        } catch {
+          // diagnostics must never break a reply
+        }
+      },
     })) {
       if (state.generation !== generation || controller.signal.aborted) return;
       if (!chunk) continue;

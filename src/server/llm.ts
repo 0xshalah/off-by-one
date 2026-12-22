@@ -17,11 +17,18 @@ export interface LlmMessage {
   content: string;
 }
 
+export interface ProviderOutcome {
+  provider: string;
+  outcome: "success" | "empty" | "error" | "fallback";
+  message?: string;
+}
+
 export interface StreamArgs {
   system: string;
   messages: LlmMessage[];
   signal?: AbortSignal;
   maxTokens?: number;
+  onProviderEvent?: (event: ProviderOutcome) => void;
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -391,23 +398,36 @@ export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string>
   throwIfAborted(args.signal);
 
   const attempts: Array<{
+    label: string;
     key: string;
     run: (input: StreamArgs, key: string) => AsyncGenerator<string>;
   }> = [];
 
   const trKey = tokenrouterKey();
   if (trKey) {
-    attempts.push({ key: trKey, run: (input, key) => tokenrouterStream(input, key) });
+    attempts.push({
+      label: "tokenrouter",
+      key: trKey,
+      run: (input, key) => tokenrouterStream(input, key),
+    });
   }
 
   const gKey = geminiKey();
   if (gKey) {
-    attempts.push({ key: gKey, run: (input, key) => geminiStream(input, key) });
+    attempts.push({
+      label: "gemini",
+      key: gKey,
+      run: (input, key) => geminiStream(input, key),
+    });
   }
 
   const oKey = openaiKey();
   if (oKey) {
-    attempts.push({ key: oKey, run: (input, key) => openaiStream(input, key) });
+    attempts.push({
+      label: "openai",
+      key: oKey,
+      run: (input, key) => openaiStream(input, key),
+    });
   }
 
   for (const attempt of attempts) {
@@ -418,9 +438,18 @@ export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string>
         yielded = true;
         yield chunk;
       }
-      if (yielded) return;
-    } catch {
+      if (yielded) {
+        args.onProviderEvent?.({ provider: attempt.label, outcome: "success" });
+        return;
+      }
+      args.onProviderEvent?.({ provider: attempt.label, outcome: "empty" });
+    } catch (error) {
       if (args.signal?.aborted) return;
+      args.onProviderEvent?.({
+        provider: attempt.label,
+        outcome: "error",
+        message: error instanceof Error ? error.message : "unknown_error",
+      });
       // Never restart the reply after audio has started. Only an empty or
       // failed first attempt is allowed to fall through.
       if (yielded) return;
@@ -428,6 +457,7 @@ export async function* streamMiraReply(args: StreamArgs): AsyncGenerator<string>
   }
 
   if (args.signal?.aborted) return;
+  args.onProviderEvent?.({ provider: "mock", outcome: "fallback" });
   yield* mockStream(args);
 }
 
