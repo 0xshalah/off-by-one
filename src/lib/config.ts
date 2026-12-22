@@ -24,6 +24,7 @@ export interface LlmConfig {
   tokenrouterBaseUrl: string;
   tokenrouterModel: string;
   tokenrouterReasoningEffort: string;
+  tokenrouterThinking: "enabled" | "disabled";
   geminiApiKey: string;
   geminiModel: string;
   openaiApiKey: string;
@@ -79,6 +80,7 @@ const DEFAULT_TOKENROUTER_BASE_URL = "https://api.tokenrouter.com/v1";
 const DEFAULT_TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
 const DEFAULT_TOKENROUTER_REASONING_EFFORT = "low";
 const TOKENROUTER_REASONING_EFFORTS = new Set(["low", "high", "max"]);
+const DEFAULT_TOKENROUTER_THINKING = "disabled";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_SESSION_COOKIE_SECRET = "off-by-one-dev-cookie-secret";
@@ -119,6 +121,10 @@ function parseTokenrouterReasoningEffort(raw: string): string {
     : DEFAULT_TOKENROUTER_REASONING_EFFORT;
 }
 
+function parseTokenrouterThinking(raw: string): "enabled" | "disabled" {
+  return raw.trim().toLowerCase() === "enabled" ? "enabled" : "disabled";
+}
+
 function resolveStoragePath(raw: string, fallback: string): string {
   const candidate = raw || fallback;
   if (candidate === ":memory:") return candidate;
@@ -152,6 +158,7 @@ function readLlmConfig(): LlmConfig {
     tokenrouterReasoningEffort: parseTokenrouterReasoningEffort(
       env("TOKENROUTER_REASONING_EFFORT"),
     ),
+    tokenrouterThinking: parseTokenrouterThinking(env("TOKENROUTER_THINKING")),
     geminiApiKey: env("GEMINI_API_KEY"),
     geminiModel: env("GEMINI_MODEL") || DEFAULT_GEMINI_MODEL,
     openaiApiKey: env("OPENAI_API_KEY"),

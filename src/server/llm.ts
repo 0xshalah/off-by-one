@@ -117,6 +117,16 @@ function tokenrouterReasoningEffort(): string {
   );
 }
 
+function tokenrouterThinking(): "enabled" | "disabled" {
+  const raw =
+    setting([
+      "tokenrouterThinking",
+      "llm.tokenrouterThinking",
+      "providers.tokenrouterThinking",
+    ]).toLowerCase() || "disabled";
+  return raw === "enabled" ? "enabled" : "disabled";
+}
+
 function geminiKey(): string {
   return setting(["geminiApiKey", "geminiKey", "llm.geminiApiKey", "providers.geminiApiKey"]);
 }
@@ -330,13 +340,18 @@ interface OpenAiChunk {
   choices?: Array<{ delta?: { content?: string } }>;
 }
 
+interface ChatRequestOptions {
+  reasoningEffort?: string;
+  thinking?: "enabled" | "disabled";
+}
+
 async function* openAiCompatibleStream(
   args: StreamArgs,
   key: string,
   url: string,
   model: string,
   label: string,
-  reasoningEffort?: string,
+  options: ChatRequestOptions = {},
 ): AsyncGenerator<string> {
   const response = await fetch(url, {
     method: "POST",
@@ -349,7 +364,12 @@ async function* openAiCompatibleStream(
       stream: true,
       temperature: 0.85,
       max_tokens: args.maxTokens ?? 220,
-      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+      ...(options.thinking
+        ? { thinking: { type: options.thinking } }
+        : {}),
+      ...(options.reasoningEffort && options.thinking !== "disabled"
+        ? { reasoning_effort: options.reasoningEffort }
+        : {}),
       messages: [
         { role: "system", content: args.system },
         ...args.messages.map((message) => ({ role: message.role, content: message.content })),
@@ -374,13 +394,17 @@ async function* openAiCompatibleStream(
 
 async function* tokenrouterStream(args: StreamArgs, key: string): AsyncGenerator<string> {
   const url = `${tokenrouterBaseUrl()}/chat/completions`;
+  const model = tokenrouterModel();
+  const thinking = /deepseek/i.test(model) ? tokenrouterThinking() : undefined;
+  const reasoningEffort =
+    thinking === "disabled" ? undefined : tokenrouterReasoningEffort();
   yield* openAiCompatibleStream(
     args,
     key,
     url,
-    tokenrouterModel(),
+    model,
     "tokenrouter",
-    tokenrouterReasoningEffort(),
+    { reasoningEffort, thinking },
   );
 }
 
@@ -515,7 +539,7 @@ async function openAiCompatibleJson<T>(
   model: string,
   label: string,
   withResponseFormat: boolean,
-  reasoningEffort?: string,
+  options: ChatRequestOptions = {},
 ): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -528,7 +552,12 @@ async function openAiCompatibleJson<T>(
       temperature: 0.2,
       max_tokens: 900,
       ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
-      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+      ...(options.thinking
+        ? { thinking: { type: options.thinking } }
+        : {}),
+      ...(options.reasoningEffort && options.thinking !== "disabled"
+        ? { reasoning_effort: options.reasoningEffort }
+        : {}),
       messages: [
         { role: "system", content: args.system },
         { role: "user", content: args.user },
@@ -549,14 +578,18 @@ async function tokenrouterJson<T>(
   key: string,
 ): Promise<T> {
   const url = `${tokenrouterBaseUrl()}/chat/completions`;
+  const model = tokenrouterModel();
+  const thinking = /deepseek/i.test(model) ? tokenrouterThinking() : undefined;
+  const reasoningEffort =
+    thinking === "disabled" ? undefined : tokenrouterReasoningEffort();
   return openAiCompatibleJson<T>(
     args,
     key,
     url,
-    tokenrouterModel(),
+    model,
     "tokenrouter",
     false,
-    tokenrouterReasoningEffort(),
+    { reasoningEffort, thinking },
   );
 }
 

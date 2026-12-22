@@ -31,6 +31,7 @@ const MANAGED_KEYS = [
   "TOKENROUTER_BASE_URL",
   "TOKENROUTER_MODEL",
   "TOKENROUTER_REASONING_EFFORT",
+  "TOKENROUTER_THINKING",
   "GEMINI_API_KEY",
   "OPENAI_API_KEY",
   "GEMINI_MODEL",
@@ -287,7 +288,8 @@ describe("streamMiraReply with tokenrouter", () => {
       expect(headers.Authorization).toBe("Bearer test");
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1214-free");
-      expect(body.reasoning_effort).toBe("low");
+      expect(body.thinking).toEqual({ type: "disabled" });
+      expect(body.reasoning_effort).toBeUndefined();
       expect(body.stream).toBe(true);
       expect(body.messages).toBeInstanceOf(Array);
       return sseResponse([
@@ -302,6 +304,26 @@ describe("streamMiraReply with tokenrouter", () => {
     expect(chunks.join("")).toBe("Tokenrouter");
     expect(calls).toHaveLength(1);
     expect(llmMode()).toBe("tokenrouter");
+  });
+
+  it("can re-enable DeepSeek thinking with reasoning_effort", async () => {
+    process.env.TOKENROUTER_API_KEY = "test";
+    process.env.TOKENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214-free";
+    process.env.TOKENROUTER_THINKING = "enabled";
+    process.env.TOKENROUTER_REASONING_EFFORT = "low";
+
+    stubFetch((_url, init) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      expect(body.thinking).toEqual({ type: "enabled" });
+      expect(body.reasoning_effort).toBe("low");
+      return sseResponse([
+        'data: {"choices":[{"delta":{"content":"Thinking"}}]}\n',
+        "data: [DONE]\n",
+      ]);
+    });
+
+    const chunks = await collect(streamMiraReply({ system: SYSTEM, messages: MESSAGES }));
+    expect(chunks.join("")).toBe("Thinking");
   });
 
   it("falls back to Gemini when tokenrouter fails before yielding", async () => {
