@@ -12,7 +12,7 @@
  * relay URL is handed back.
  */
 
-import { getOrCreateSession } from "../../../lib/db";
+import { getOrCreateSession, recordEvent } from "../../../lib/db";
 import {
   loadConfig,
   publicBaseUrl,
@@ -230,6 +230,16 @@ async function buildTwiml(request: Request): Promise<Response> {
   const voice = resolveTtsVoice(ttsProvider, rawVoice);
   const tier = session.activeConfig.voiceTier || "standard";
   const greeting = openingLine(session.chapter);
+
+  try {
+    recordEvent(
+      sessionKey.slice(0, 200),
+      "twiml_voice",
+      JSON.stringify({ from, to, relay: wsUrl(sessionKey, tier) }),
+    );
+  } catch {
+    // diagnostics must never break TwiML
+  }
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',

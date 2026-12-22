@@ -10,7 +10,7 @@
  * rejected before a session is created or read.
  */
 
-import { getOrCreateSession } from "../../../lib/db";
+import { getOrCreateSession, recordEvent } from "../../../lib/db";
 import {
   loadConfig,
   publicBaseUrl,
@@ -150,6 +150,23 @@ async function buildTwiml(request: Request): Promise<Response> {
     200,
   );
   const session = getOrCreateSession(sessionKey);
+
+  try {
+    const detail = {
+      sessionStatus: firstValue(params.all, ["SessionStatus"]),
+      errorCode: firstValue(params.all, ["ErrorCode"]),
+      errorMessage:
+        firstValue(params.all, ["ErrorMessage"])?.slice(0, 300) ?? null,
+      callStatus: firstValue(params.all, ["CallStatus"]),
+      callSid: firstValue(params.all, ["CallSid"]),
+      sessionId: firstValue(params.all, ["SessionId"]),
+      from: firstValue(params.all, ["From"]),
+      to: firstValue(params.all, ["To"]),
+    };
+    recordEvent(sessionKey, "twiml_after", JSON.stringify(detail));
+  } catch {
+    // diagnostics must never break TwiML
+  }
 
   const base = publicBaseUrl();
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";

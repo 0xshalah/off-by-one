@@ -475,6 +475,19 @@ async function handleSetup(socket: WebSocket, inbound: RelayInbound, urlSession:
   log(
     `setup session=${sessionKey} chapter=${session.chapter} call=${setup.callSid ?? "unknown"}`,
   );
+  try {
+    recordEvent(
+      sessionKey,
+      "relay_setup",
+      JSON.stringify({
+        callSid: setup.callSid ?? null,
+        sessionId: setup.sessionId ?? null,
+        connectionType: (setup as { connectionType?: string }).connectionType ?? null,
+      }),
+    );
+  } catch {
+    // diagnostics must never break a call
+  }
 
   const line = openingLine(session.chapter);
   sendSpoken(state, socket, line, true);
@@ -679,6 +692,17 @@ export function startRelay(
     }
 
     const urlSession = url.searchParams.get("session");
+    if (urlSession) {
+      try {
+        recordEvent(
+          urlSession.slice(0, MAX_SESSION_KEY),
+          "relay_ws_connected",
+          "Incoming Twilio Conversation Relay WebSocket handshake",
+        );
+      } catch {
+        // diagnostics must never break a call
+      }
+    }
 
     socket.on("message", (raw: RawData) => {
       let inbound: RelayInbound;
