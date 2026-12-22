@@ -10,13 +10,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   JUDGE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   signJudgeCookie,
   signSessionCookie,
 } from "@/lib/session-cookie";
+import { computeTwilioSignature } from "@/lib/twilio-signature";
 
 type ResetRoute = typeof import("@/app/api/session/reset/route");
 type SimulateRoute = typeof import("@/app/api/simulate/turn/route");
@@ -485,6 +486,126 @@ describe("POST /twiml/voice", () => {
     // A raw ampersand between query parameters would be invalid XML.
     expect(/&(?!amp;|lt;|gt;|quot;|apos;)/.test(xml)).toBe(false);
     expect(unbalancedTag(xml)).toBeNull();
+  });
+});
+
+describe("POST /twiml/voice signature and destination checks", () => {
+  const AUTH_TOKEN = "test-twilio-auth-token-1234567890";
+  const PUBLIC_BASE = "https://voice.example.test";
+  const WEB_FROM = `client:web_${runId}`;
+  const ENV_KEYS = [
+    "TWILIO_AUTH_TOKEN",
+    "TWILIO_VALIDATE_SIGNATURE",
+    "PUBLIC_BASE_URL",
+    "TWILIO_PHONE_NUMBER",
+    "TWILIO_ALLOWED_TO_PREFIXES",
+  ];
+  const saved = new Map<string, string | undefined>();
+
+  function setEnv(name: string, value: string): void {
+    process.env[name] = value;
+  }
+
+  function signedVoiceRequest(
+    params: Record<string, string>,
+    options: { signed?: boolean; query?: string } = {},
+  ): Request {
+    const query = options.query ? `?${options.query}` : "";
+    const url = `${PUBLIC_BASE}/twiml/voice${query}`;
+    const signature = computeTwilioSignature({
+      authToken: AUTH_TOKEN,
+      url,
+      params,
+    });
+    const headers: Record<string, string> = {
+      "content-type": "application/x-www-form-urlencoded",
+    };
+    if (options.signed !== false) {
+      headers["x-twilio-signature"] = signature;
+    }
+    return new Request(url, {
+      method: "POST",
+      headers,
+      body: new URLSearchParams(params).toString(),
+    });
+  }
+
+  beforeEach(() => {
+    for (const key of ENV_KEYS) saved.set(key, process.env[key]);
+    setEnv("TWILIO_AUTH_TOKEN", AUTH_TOKEN);
+    setEnv("TWILIO_VALIDATE_SIGNATURE", "1");
+    setEnv("PUBLIC_BASE_URL", PUBLIC_BASE);
+    setEnv("TWILIO_PHONE_NUMBER", "+14155550100");
+    setEnv("TWILIO_ALLOWED_TO_PREFIXES", "+44");
+  });
+
+  afterEach(() => {
+    for (const key of ENV_KEYS) {
+      const value = saved.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    saved.clear();
+  });
+
+  it("allows a signature-valid browser call when To is absent or empty", async () => {
+    const noToCases: Record<string, string>[] = [
+      { From: WEB_FROM },
+      { From: WEB_FROM, To: "" },
+    ];
+    for (const params of noToCases) {
+      const response = await voiceRoute.POST(signedVoiceRequest(params));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-off-by-one-rejected")).toBeNull();
+      const xml = await response.text();
+      expect(xml).toContain("<ConversationRelay");
+      expect(xml).not.toContain("cannot place that call");
+    }
+  });
+
+  it("accepts a valid browser identity, own number and allowed prefix", async () => {
+    const allowed = [
+      `client:web_${runId}`,
+      "+14155550100",
+      "+447911123456",
+    ];
+    for (const to of allowed) {
+      const response = await voiceRoute.POST(
+        signedVoiceRequest({ From: WEB_FROM, To: to }),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-off-by-one-rejected")).toBeNull();
+      const xml = await response.text();
+      expect(xml).toContain("<ConversationRelay");
+    }
+  });
+
+  it("rejects an unsigned call with no To", async () => {
+    const response = await voiceRoute.POST(
+      signedVoiceRequest({ From: WEB_FROM }, { signed: false }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("Invalid Twilio signature.");
+  });
+
+  it("rejects a signed call with no To when From is not a browser identity", async () => {
+    const response = await voiceRoute.POST(
+      signedVoiceRequest({ From: "+14155550123" }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-offbyone-rejected")).toBe("to-not-allowed");
+    expect(await response.text()).toContain("cannot place that call");
+  });
+
+  it("rejects a signed call to a disallowed destination", async () => {
+    for (const to of ["+79161234567", "sip:alice@example.com", "tel:+447911123456"]) {
+      const response = await voiceRoute.POST(
+        signedVoiceRequest({ From: WEB_FROM, To: to }),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-offbyone-rejected")).toBe("to-not-allowed");
+      expect(await response.text()).toContain("cannot place that call");
+    }
   });
 });
 

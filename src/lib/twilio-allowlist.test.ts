@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedTo } from "./twilio-allowlist";
+import { isAllowedTo, isWebClientFrom } from "./twilio-allowlist";
 
 const DEFAULT_PREFIXES = ["+1", "+44", "+61", "+65", "+62"];
 const OWN_NUMBER = "+14155550100";
@@ -70,5 +70,17 @@ describe("isAllowedTo", () => {
   it("uses the configured own number, not any number", () => {
     expect(check("+14155550101").allowed).toBe(true);
     expect(check("+14155550101", []).allowed).toBe(false);
+  });
+});
+
+describe("isWebClientFrom", () => {
+  it("recognizes only browser caller identities", () => {
+    expect(isWebClientFrom("client:web_abc123")).toBe(true);
+    expect(isWebClientFrom(" client:web_abc123 ")).toBe(true);
+    expect(isWebClientFrom("client:web_")).toBe(false);
+    expect(isWebClientFrom("client:other")).toBe(false);
+    expect(isWebClientFrom("+14155550123")).toBe(false);
+    expect(isWebClientFrom("")).toBe(false);
+    expect(isWebClientFrom(null)).toBe(false);
   });
 });

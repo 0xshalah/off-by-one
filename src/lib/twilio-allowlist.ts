@@ -13,6 +13,13 @@ export type ToDecision =
 
 const CLIENT_PREFIX = "client:web_";
 
+/** True for a browser Voice SDK caller identity such as `client:web_<uuid>`. */
+export function isWebClientFrom(from: string | null): boolean {
+  if (typeof from !== "string") return false;
+  const trimmed = from.trim();
+  return trimmed.startsWith(CLIENT_PREFIX) && trimmed.length > CLIENT_PREFIX.length;
+}
+
 /** Remove the separators Twilio may use when formatting an E.164 number. */
 function normalizeNumber(value: string): string {
   return value.replace(/[\s-]/g, "");

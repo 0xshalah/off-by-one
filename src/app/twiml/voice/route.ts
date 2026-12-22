@@ -5,9 +5,11 @@
  * handoff for a chapter. GET is accepted for Twilio console smoke tests.
  *
  * When `TWILIO_AUTH_TOKEN` is set and `TWILIO_VALIDATE_SIGNATURE` is not 0,
- * the request must carry a valid `X-Twilio-Signature`. The `To` value is always
- * checked against the allowlist. A rejected call gets a spoken line and a
- * hangup: no session is created and no relay URL is handed back.
+ * the request must carry a valid `X-Twilio-Signature`. The `To` value is
+ * checked against the allowlist. An outgoing Voice SDK call is identified by
+ * `From=client:web_*`; it may omit `To` when its signature is valid. Any other
+ * rejected call gets a spoken line and a hangup: no session is created and no
+ * relay URL is handed back.
  */
 
 import { getOrCreateSession } from "../../../lib/db";
@@ -17,7 +19,11 @@ import {
   relayWsUrl,
   type AppConfig,
 } from "../../../lib/config";
-import { isAllowedTo, type ToDecision } from "../../../lib/twilio-allowlist";
+import {
+  isAllowedTo,
+  isWebClientFrom,
+  type ToDecision,
+} from "../../../lib/twilio-allowlist";
 import { validateTwilioSignature } from "../../../lib/twilio-signature";
 import {
   resolveTtsProvider,
@@ -153,15 +159,22 @@ function rejectDestination(): Response {
 
 function decideTo(
   to: string | null,
+  from: string | null,
   config: AppConfig | null,
   signatureActive: boolean,
 ): ToDecision {
   if (!to) {
-    // A real Twilio webhook always sends To. Accepting a missing value is only
-    // safe for local GET smoke tests, where signature validation is skipped.
-    return signatureActive
-      ? { allowed: false, reason: "to-missing" }
-      : { allowed: true, reason: "validation-inactive" };
+    // Accepting a missing value is only safe for local GET smoke tests, where
+    // signature validation is skipped, or for a signature-valid outgoing Voice
+    // SDK call. Outgoing client calls have From=client:web_* and no To unless
+    // one is passed in device.connect params.
+    if (!signatureActive) {
+      return { allowed: true, reason: "validation-inactive" };
+    }
+    if (isWebClientFrom(from)) {
+      return { allowed: true, reason: "client-outbound" };
+    }
+    return { allowed: false, reason: "to-missing" };
   }
   return isAllowedTo({
     to,
@@ -191,12 +204,13 @@ async function buildTwiml(request: Request): Promise<Response> {
   }
 
   const to = firstValue(params.all, ["To", "to"]);
-  const decision = decideTo(to, config, signatureActive);
+  const from = firstValue(params.all, ["From", "from"]);
+  const decision = decideTo(to, from, config, signatureActive);
   if (!decision.allowed) return rejectDestination();
 
-  const from = firstValue(params.all, ["From", "from"]) ?? "";
+  const fromValue = from ?? "";
   const sessionKey =
-    url.searchParams.get("session") || from || "client:web_fallback";
+    url.searchParams.get("session") || fromValue || "client:web_fallback";
   const session = getOrCreateSession(sessionKey.slice(0, 200));
 
   const base = publicBaseUrl();
