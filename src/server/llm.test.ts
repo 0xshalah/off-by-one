@@ -340,12 +340,23 @@ describe("streamMiraReply with tokenrouter", () => {
       ]);
     });
 
-    const chunks = await collect(streamMiraReply({ system: SYSTEM, messages: MESSAGES }));
+    const events: Array<{ provider: string; outcome: string; message?: string }> = [];
+    const chunks = await collect(
+      streamMiraReply({
+        system: SYSTEM,
+        messages: MESSAGES,
+        onProviderEvent: (event) => events.push(event),
+      }),
+    );
 
     expect(chunks.join("")).toBe("Gemini fallback");
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toContain("api.tokenrouter.com");
     expect(calls[1].url).toContain("generativelanguage.googleapis.com");
+    expect(events).toEqual([
+      { provider: "tokenrouter", outcome: "error", message: "tokenrouter_http_500" },
+      { provider: "gemini", outcome: "success" },
+    ]);
   });
 });
 

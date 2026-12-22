@@ -265,11 +265,16 @@ The emitted shape is:
       transcriptionProvider="Deepgram"
       ttsProvider="ElevenLabs"
       url="wss://<app-domain>/ws?session=<session-key>&amp;tier=<voice-tier>"
-      voice="<TWILIO_VOICE_ID>"
-      welcomeGreeting="<chapter-opening-line>" />
+      voice="<TWILIO_VOICE_ID>" />
   </Connect>
 </Response>
 ```
+
+The TwiML does not set `welcomeGreeting`. Conversation Relay would speak that
+attribute in addition to the opening line the relay bridge sends as the first
+text message, so the caller would hear the opening twice. The relay bridge owns
+the opening line on the initial setup and skips it on reconnects or resumed
+sessions (`connectionType=reconnect` or `<Parameter name="resume" value="1"/>`).
 
 | Attribute | Required value | Source | Status |
 | --- | --- | --- | --- |
@@ -277,17 +282,17 @@ The emitted shape is:
 | `transcriptionProvider` | `Deepgram` | hardcoded in the TwiML route | implemented |
 | `speechModel` | `nova-3-general` | hardcoded in the TwiML route | implemented |
 | `ttsProvider` | `ElevenLabs` | `TTS_PROVIDER`, default `ElevenLabs` | implemented |
-| `voice` | `<elevenlabs-voice-id>` | `TWILIO_VOICE_ID` | implemented |
+| `voice` | `<elevenlabs-voice-id>` | `TWILIO_VOICE_ID`, validated per provider; invalid or wrong-provider values fall back to the provider default | implemented |
 | `interruptSensitivity` | `low` for Calls 1-3 and 5, `high` for Call 4 | `CHAPTER_CONFIG` in `src/lib/state-machine.ts` | implemented |
-| `welcomeGreeting` | per chapter, see below | `openingLine()` in `src/server/prompts.ts` | implemented |
+| opening line | sent as the first `text` message on initial setup | `openingLine()` in `src/server/prompts.ts` | implemented |
 | `dtmfDetection` | `false` | hardcoded | implemented |
 | `hints` | the fixed phrase list above | hardcoded | implemented |
-| Google fallback voice | `Google.en-US-Neural2-F` | hardcoded default in `/twiml/after` | implemented, verify string |
+| Google fallback voice | `en-US-Chirp3-HD-Aoede` | default in `/twiml/after` | implemented |
 | Google fallback `ttsProvider` | `Google` | hardcoded in `/twiml/after` | implemented |
 
 ### Chapter pacing and greeting
 
-| Call | Chapter | `interruptSensitivity` | `welcomeGreeting` (actual opening line) |
+| Call | Chapter | `interruptSensitivity` | Opening line (relay `text` message) |
 | --- | --- | --- | --- |
 | 1 | Suspicion | `low` | `Wait. You are not Martin from the probate office, are you?` |
 | 2 | Curiosity | `low` | `You were just the first person all week who did not ask what the house is worth.` |

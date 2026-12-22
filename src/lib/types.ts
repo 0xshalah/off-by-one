@@ -163,6 +163,8 @@ export interface RelaySetupMessage {
   callSid?: string;
   from?: string;
   to?: string;
+  connectionType?: string;
+  reconnectAttempt?: number;
   customParameters?: Record<string, string>;
 }
 

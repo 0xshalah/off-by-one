@@ -445,4 +445,33 @@ describe("src/server/relay.ts", () => {
     call.close();
     judge.close();
   });
+
+  it("does not repeat the opening line on a reconnect or resumed setup", async (context) => {
+    if (skipReason) {
+      context.skip(skipReason);
+      return;
+    }
+
+    for (const setup of [
+      {
+        type: "setup",
+        sessionId: "itest-reconnect",
+        connectionType: "reconnect",
+        customParameters: { session: sessionKey },
+      },
+      {
+        type: "setup",
+        sessionId: "itest-resume",
+        customParameters: { session: sessionKey, resume: "1" },
+      },
+    ]) {
+      const call = await openSocket(`/?session=${encodeURIComponent(sessionKey)}`);
+      const feed = feedSocket(call);
+      call.send(JSON.stringify(setup));
+      await delay(500);
+      expect(feed.messages.filter((message) => message.type === "text")).toHaveLength(0);
+      feed.close();
+      call.close();
+    }
+  });
 });

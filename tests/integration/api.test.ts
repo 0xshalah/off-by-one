@@ -481,6 +481,9 @@ describe("POST /twiml/voice", () => {
     expect(relayTag).not.toContain('voice="REPLACE_ME"');
     expect(relayTag).not.toContain('voice="Polly.Matthew-Neural"');
     expect(relayTag).toContain('voice="UgBBYS2sOqTuMpoF3BR0"');
+    // The relay bridge sends the opening line over WebSocket. A TwiML
+    // welcomeGreeting would make Twilio speak the same line twice.
+    expect(relayTag).not.toContain("welcomeGreeting");
     expect(xml).toContain("interruptSensitivity");
     expect(xml).toContain("&amp;");
     // A raw ampersand between query parameters would be invalid XML.
@@ -623,6 +626,8 @@ describe("POST /twiml/after", () => {
     const xml = await response.text();
     expect(xml).toContain('ttsProvider="Google"');
     expect(xml).toMatch(/<ConversationRelay[^>]*applicationReconnect="true"/);
+    expect(xml).toContain('<Parameter name="resume" value="1"/>');
+    expect(xml).not.toContain("welcomeGreeting");
     expect(unbalancedTag(xml)).toBeNull();
   });
 });

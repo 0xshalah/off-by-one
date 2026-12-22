@@ -13,6 +13,7 @@ import { WebSocketServer, WebSocket, type RawData } from "ws";
 
 import type {
   ChapterNumber,
+  LlmProviderName,
   MemoryNode,
   RelayInbound,
   SessionRecord,
@@ -472,25 +473,17 @@ async function handleSetup(socket: WebSocket, inbound: RelayInbound, urlSession:
   };
   callStates.set(socket, state);
 
+  const resume =
+    setup.connectionType === "reconnect" ||
+    setup.customParameters?.resume === "1";
   log(
-    `setup session=${sessionKey} chapter=${session.chapter} call=${setup.callSid ?? "unknown"}`,
+    `setup session=${sessionKey} chapter=${session.chapter} call=${setup.callSid ?? "unknown"} resume=${resume}`,
   );
-  try {
-    recordEvent(
-      sessionKey,
-      "relay_setup",
-      JSON.stringify({
-        callSid: setup.callSid ?? null,
-        sessionId: setup.sessionId ?? null,
-        connectionType: (setup as { connectionType?: string }).connectionType ?? null,
-      }),
-    );
-  } catch {
-    // diagnostics must never break a call
-  }
 
-  const line = openingLine(session.chapter);
-  sendSpoken(state, socket, line, true);
+  if (!resume) {
+    const line = openingLine(session.chapter);
+    sendSpoken(state, socket, line, true);
+  }
   armCallCap(state, socket);
   armSilence(state, socket);
 }
@@ -543,6 +536,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
   let ttftMs = 0;
   let full = "";
   let usedStall = false;
+  let replyProvider: LlmProviderName = llmMode();
 
   try {
     for await (const chunk of streamMiraReply({
@@ -551,10 +545,15 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
       signal: controller.signal,
       maxTokens: 220,
       onProviderEvent: (event) => {
-        try {
-          recordEvent(state.sessionKey, "llm_provider", JSON.stringify(event));
-        } catch {
-          // diagnostics must never break a reply
+        if (
+          event.outcome === "success" &&
+          (event.provider === "tokenrouter" ||
+            event.provider === "gemini" ||
+            event.provider === "openai")
+        ) {
+          replyProvider = event.provider;
+        } else if (event.outcome === "fallback") {
+          replyProvider = "mock";
         }
       },
     })) {
@@ -587,7 +586,7 @@ async function handlePrompt(socket: WebSocket, inbound: RelayInbound): Promise<v
         ttftMs,
         ttsFirstByteMs: 0,
         totalTurnMs,
-        provider: llmMode(),
+        provider: usedStall ? "mock" : replyProvider,
         recordedAt: new Date().toISOString(),
       });
     } catch {
@@ -699,17 +698,6 @@ export function startRelay(
     }
 
     const urlSession = url.searchParams.get("session");
-    if (urlSession) {
-      try {
-        recordEvent(
-          urlSession.slice(0, MAX_SESSION_KEY),
-          "relay_ws_connected",
-          "Incoming Twilio Conversation Relay WebSocket handshake",
-        );
-      } catch {
-        // diagnostics must never break a call
-      }
-    }
 
     socket.on("message", (raw: RawData) => {
       let inbound: RelayInbound;

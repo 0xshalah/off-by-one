@@ -10,7 +10,7 @@
  * rejected before a session is created or read.
  */
 
-import { getOrCreateSession, getSession, recordEvent } from "../../../lib/db";
+import { getOrCreateSession } from "../../../lib/db";
 import {
   loadConfig,
   publicBaseUrl,
@@ -19,7 +19,6 @@ import {
 } from "../../../lib/config";
 import { validateTwilioSignature } from "../../../lib/twilio-signature";
 import { resolveTtsVoice } from "../../../lib/twilio-voice";
-import { openingLine } from "../../../server/prompts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -133,7 +132,6 @@ async function buildTwiml(request: Request): Promise<Response> {
   const signatureActive =
     Boolean(authToken) && config?.twilioValidateSignature !== false;
 
-  let signatureValid: boolean | null = null;
   if (signatureActive) {
     const signedUrl = `${publicBaseUrl()}/twiml/after${url.search}`;
     const valid = validateTwilioSignature({
@@ -142,42 +140,8 @@ async function buildTwiml(request: Request): Promise<Response> {
       params: params.post,
       signature: request.headers.get("x-twilio-signature"),
     });
-    signatureValid = valid;
+    if (!valid) return invalidSignature();
   }
-
-  const diagnosticKey = (
-    url.searchParams.get("session") ||
-    firstValue(params.all, ["From", "from"]) ||
-    ""
-  ).slice(0, 200);
-  if (diagnosticKey) {
-    try {
-      if (getSession(diagnosticKey)) {
-        recordEvent(
-          diagnosticKey,
-          "twiml_after_hit",
-          JSON.stringify({
-            signatureActive,
-            signatureValid,
-            baseUrl: publicBaseUrl(),
-            sessionStatus: firstValue(params.all, ["SessionStatus"]),
-            errorCode: firstValue(params.all, ["ErrorCode"]),
-            errorMessage:
-              firstValue(params.all, ["ErrorMessage"])?.slice(0, 300) ?? null,
-            callStatus: firstValue(params.all, ["CallStatus"]),
-            callSid: firstValue(params.all, ["CallSid"]),
-            sessionId: firstValue(params.all, ["SessionId"]),
-            from: firstValue(params.all, ["From"]),
-            to: firstValue(params.all, ["To"]),
-          }),
-        );
-      }
-    } catch {
-      // diagnostics must never break TwiML
-    }
-  }
-
-  if (signatureActive && signatureValid !== true) return invalidSignature();
 
   const from = firstValue(params.all, ["From", "from"]) ?? "";
   const sessionKey = (url.searchParams.get("session") || from || "client:web_fallback").slice(
@@ -195,7 +159,6 @@ async function buildTwiml(request: Request): Promise<Response> {
     "",
   );
   const voice = resolveTtsVoice("Google", rawVoice);
-  const greeting = openingLine(session.chapter);
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -205,7 +168,7 @@ async function buildTwiml(request: Request): Promise<Response> {
       interruptSensitivity,
     )}" speechModel="nova-3-general" transcriptionProvider="Deepgram" ttsProvider="Google" url="${xmlEscape(
       fallbackWsUrl(sessionKey),
-    )}" voice="${xmlEscape(voice)}" welcomeGreeting="${xmlEscape(greeting)}"/>`,
+    )}" voice="${xmlEscape(voice)}"><Parameter name="resume" value="1"/></ConversationRelay>`,
     "</Connect>",
     "</Response>",
   ].join("");

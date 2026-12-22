@@ -13,9 +13,22 @@ runcomputer to TokenRouter. The code now reads `TOKENROUTER_API_KEY`,
 `TOKENROUTER_MODEL` (default `deepseek/deepseek-v4.1-flash-1214-free`). The
 update is live on Railway: `llmMode` is `tokenrouter`, `twilioConfigured` is
 `true`, the PSTN number is provisioned, and the browser token endpoint works.
-`TOKENROUTER_REASONING_EFFORT` defaults to `low` because the model's default
-thinking mode produced 9 to 11 second turns. The sections below describe the
-older 2026-12-21 snapshot, when the deployment still reported `runcomputer`.
+`TOKENROUTER_THINKING` defaults to `disabled`; with thinking enabled the model
+produced 9 to 11 second turns, while disabled thinking measured 879 ms TTFT and
+1106 ms total turn in a live simulate check and 632 ms TTFT in a live voice
+call. `TOKENROUTER_REASONING_EFFORT` defaults to `low` for the enabled mode.
+The sections below describe the older 2026-12-21 snapshot, when the deployment
+still reported `runcomputer`.
+
+**Live voice fix 2026-12-22:** Call Mira now holds a live browser call end to
+end. The call-path defects fixed in this pass were: `call.codec` undefined on
+accept, a missing `To` rejected on signature-valid `From=client:web_*` Voice SDK
+calls, a wrong-provider `TWILIO_VOICE_ID` rejected by ConversationRelay before
+the WebSocket opened, and TokenRouter reasoning latency. The relay no longer
+uses `welcomeGreeting` because it would duplicate the opening line sent by the
+bridge. A headless Chrome call with a synthetic speech WAV was transcribed by
+Deepgram, answered by TokenRouter with TTFT 632 ms, and ended cleanly through the
+UI hangup control. Remaining work is the demo video and Devpost fields.
 
 ---
 
