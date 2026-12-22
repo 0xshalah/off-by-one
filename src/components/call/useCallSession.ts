@@ -507,7 +507,8 @@ export function useCallSession(options?: {
       volumesRef.current = null;
       setVolumesLive(true);
       setMode("active");
-      const callCodec = call.codec;
+      const callCodec =
+        typeof call.codec === "string" ? call.codec.trim() : "";
       if (callCodec.length > 0) {
         setCodec(callCodec);
       }
