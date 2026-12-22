@@ -2,9 +2,10 @@
  * Conversation Relay TTS provider and voice resolution.
  *
  * Twilio ends the call when `ttsProvider` and `voice` do not match (startup
- * TTS errors 64111 or 64112). Placeholder values from the deploy template must
- * never reach TwiML. These helpers normalize the provider and fall back to a
- * documented default voice for that provider.
+ * TTS errors 64111 or 64112, or setup error 64101 before the WebSocket opens).
+ * Placeholder values from the deploy template and voices from the wrong
+ * provider must never reach TwiML. These helpers normalize the provider and
+ * fall back to a documented default voice for that provider.
  */
 
 export type ConversationTtsProvider = "ElevenLabs" | "Google" | "Amazon";
@@ -14,6 +15,15 @@ export const DEFAULT_GOOGLE_VOICE = "en-US-Chirp3-HD-Aoede";
 export const DEFAULT_AMAZON_VOICE = "Joanna-Neural";
 
 const PLACEHOLDER_PATTERN = /REPLACE_ME/i;
+
+// ElevenLabs IDs are 20 alphanumeric characters, optionally followed by a
+// model and tuning suffix, e.g. 21m00Tcm4TlvDq8ikWAM-v4-0.35_0.8.
+const ELEVENLABS_VOICE_PATTERN = /^[A-Za-z0-9]{20}(?:-[A-Za-z0-9_.]+)*$/;
+// Google Conversation Relay voices are locale-prefixed, e.g.
+// en-US-Chirp3-HD-Aoede or en-US-Neural2-F.
+const GOOGLE_VOICE_PATTERN = /^[A-Za-z]{2,3}-[A-Za-z0-9]{2,4}-[A-Za-z0-9-]+$/;
+// Amazon voices use the engine suffix, e.g. Joanna-Neural.
+const AMAZON_VOICE_PATTERN = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+$/;
 
 function usable(raw: string): string {
   const value = raw.trim();
@@ -36,20 +46,19 @@ export function defaultVoiceForProvider(
   return DEFAULT_ELEVENLABS_VOICE;
 }
 
-function looksLikeWrongProvider(value: string, provider: ConversationTtsProvider): boolean {
-  // The legacy fallback used dotted Twilio <Say> names such as
-  // Polly.Matthew-Neural and Google.en-US-Neural2-F. Conversation Relay
-  // expects the provider-native voice ID, so reject those prefixes.
-  if (/^(polly|google|amazon)\./i.test(value)) return true;
-  if (provider === "ElevenLabs") {
-    // ElevenLabs IDs are 20 alphanumeric characters plus an optional model and
-    // settings suffix. Anything with a dot or whitespace is not a valid ID.
-    return value.includes(".") || /\s/.test(value);
+function isValidVoiceForProvider(
+  value: string,
+  provider: ConversationTtsProvider,
+): boolean {
+  // Dotted legacy <Say> names such as Polly.Matthew-Neural and
+  // Google.en-US-Neural2-F are never valid Conversation Relay voices.
+  if (/^(polly|google|amazon)\./i.test(value) || value.includes(".")) {
+    return false;
   }
-  if (provider === "Google") {
-    return value.includes(".");
-  }
-  return false;
+  if (/\s/.test(value)) return false;
+  if (provider === "ElevenLabs") return ELEVENLABS_VOICE_PATTERN.test(value);
+  if (provider === "Google") return GOOGLE_VOICE_PATTERN.test(value);
+  return AMAZON_VOICE_PATTERN.test(value) && !/^[A-Za-z0-9]{20}$/.test(value);
 }
 
 export function resolveTtsVoice(
@@ -58,7 +67,7 @@ export function resolveTtsVoice(
 ): string {
   const value = usable(raw);
   if (!value) return defaultVoiceForProvider(provider);
-  if (looksLikeWrongProvider(value, provider)) {
+  if (!isValidVoiceForProvider(value, provider)) {
     return defaultVoiceForProvider(provider);
   }
   return value;

@@ -235,7 +235,15 @@ async function buildTwiml(request: Request): Promise<Response> {
     recordEvent(
       sessionKey.slice(0, 200),
       "twiml_voice",
-      JSON.stringify({ from, to, relay: wsUrl(sessionKey, tier) }),
+      JSON.stringify({
+        from,
+        to,
+        relay: wsUrl(sessionKey, tier),
+        signatureActive,
+        ttsProvider,
+        voice,
+        tier,
+      }),
     );
   } catch {
     // diagnostics must never break TwiML

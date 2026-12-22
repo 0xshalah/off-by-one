@@ -10,7 +10,7 @@
  * rejected before a session is created or read.
  */
 
-import { getOrCreateSession, recordEvent } from "../../../lib/db";
+import { getOrCreateSession, getSession, recordEvent } from "../../../lib/db";
 import {
   loadConfig,
   publicBaseUrl,
@@ -133,6 +133,7 @@ async function buildTwiml(request: Request): Promise<Response> {
   const signatureActive =
     Boolean(authToken) && config?.twilioValidateSignature !== false;
 
+  let signatureValid: boolean | null = null;
   if (signatureActive) {
     const signedUrl = `${publicBaseUrl()}/twiml/after${url.search}`;
     const valid = validateTwilioSignature({
@@ -141,8 +142,42 @@ async function buildTwiml(request: Request): Promise<Response> {
       params: params.post,
       signature: request.headers.get("x-twilio-signature"),
     });
-    if (!valid) return invalidSignature();
+    signatureValid = valid;
   }
+
+  const diagnosticKey = (
+    url.searchParams.get("session") ||
+    firstValue(params.all, ["From", "from"]) ||
+    ""
+  ).slice(0, 200);
+  if (diagnosticKey) {
+    try {
+      if (getSession(diagnosticKey)) {
+        recordEvent(
+          diagnosticKey,
+          "twiml_after_hit",
+          JSON.stringify({
+            signatureActive,
+            signatureValid,
+            baseUrl: publicBaseUrl(),
+            sessionStatus: firstValue(params.all, ["SessionStatus"]),
+            errorCode: firstValue(params.all, ["ErrorCode"]),
+            errorMessage:
+              firstValue(params.all, ["ErrorMessage"])?.slice(0, 300) ?? null,
+            callStatus: firstValue(params.all, ["CallStatus"]),
+            callSid: firstValue(params.all, ["CallSid"]),
+            sessionId: firstValue(params.all, ["SessionId"]),
+            from: firstValue(params.all, ["From"]),
+            to: firstValue(params.all, ["To"]),
+          }),
+        );
+      }
+    } catch {
+      // diagnostics must never break TwiML
+    }
+  }
+
+  if (signatureActive && signatureValid !== true) return invalidSignature();
 
   const from = firstValue(params.all, ["From", "from"]) ?? "";
   const sessionKey = (url.searchParams.get("session") || from || "client:web_fallback").slice(
@@ -150,23 +185,6 @@ async function buildTwiml(request: Request): Promise<Response> {
     200,
   );
   const session = getOrCreateSession(sessionKey);
-
-  try {
-    const detail = {
-      sessionStatus: firstValue(params.all, ["SessionStatus"]),
-      errorCode: firstValue(params.all, ["ErrorCode"]),
-      errorMessage:
-        firstValue(params.all, ["ErrorMessage"])?.slice(0, 300) ?? null,
-      callStatus: firstValue(params.all, ["CallStatus"]),
-      callSid: firstValue(params.all, ["CallSid"]),
-      sessionId: firstValue(params.all, ["SessionId"]),
-      from: firstValue(params.all, ["From"]),
-      to: firstValue(params.all, ["To"]),
-    };
-    recordEvent(sessionKey, "twiml_after", JSON.stringify(detail));
-  } catch {
-    // diagnostics must never break TwiML
-  }
 
   const base = publicBaseUrl();
   const hints = "Off by One,Mira,Halvorsen,archivist,landline";
